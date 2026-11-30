@@ -134,12 +134,9 @@ function rankCandidates(title, docs, provider) {
     if (!normalized || !target) return [];
     const snippet = normalize(plain(doc.snippet || ''));
     const sim = similarity(target, normalized);
-    const titleMatches = sim >= 0.30 || bigrams.some(term => normalized.includes(term)) || core.some(term => normalized.includes(term));
-    const exactSnippet = target.length >= 8 && snippet.includes(target);
-    if (!titleMatches && !(provider === 'wsa' && exactSnippet)) return [];
     let rank;
     if (provider === 'wsa') {
-      let base = exactSnippet ? Math.max(sim, 0.86) : sim;
+      let base = target.length >= 8 && snippet.includes(target) ? Math.max(sim, 0.86) : sim;
       if (base < 0.6 && words.length) base = Math.max(base, 0.5 * words.filter(word => normalized.includes(word)).length / words.length);
       rank = base - (/股吧|财富号|今日头条/.test(site) || matchesHost(host, 'caifuhao.eastmoney.com') ? 0.15 : 0);
       if (rank < 0.30) return [];

@@ -271,12 +271,15 @@ const nonArticles = [
   doc('https://example.com/category?name=chips', reportedTitle)
 ];
 assert.deepEqual(matchSources(reportedTitle, nonArticles, nonArticles), []);
-assert.deepEqual(matchSources(reportedTitle, [], [
-  doc('https://example.com/article/1', '半导体产业纵横', '', reportedTitle)
-]), [], 'A snippet alone cannot make an unrelated supplementary result relevant');
+const rewrittenArticle = doc('https://example.com/article/1', '半导体产业纵横', '', reportedTitle);
+assert.deepEqual(matchSources(reportedTitle, [], [rewrittenArticle]).map(hit => hit.url), [rewrittenArticle.url],
+  'The original title in a snippet should still match a rewritten article');
+assert.equal(wsaConfidence('AI：甲，乙，丙，丁，戊，己，庚', [
+  doc('https://example.com/article/2', 'AI 速度质量流程标准发布')
+]), 0.5, 'The short-word fallback should apply even with low title similarity');
 assert.equal(matchSources(title, [doc('https://news.example.org/story', title, '江苏反诈网')], [])[0].site, 'news.example.org');
 assert.equal(matchSources(title, [doc('https://example.org/story', title, 'Example News')], [])[0].site, 'Example News');
-console.log('PASS: reported articles use domain-based media labels; profiles, category pages and unrelated supplementary headlines are excluded');
+console.log('PASS: reported articles use domain-based media labels; profiles and category pages are excluded without losing article relevance fallbacks');
 
 const titles = Array.from({ length: 5 }, (_, i) => '标题检索验证 ' + i);
 const calls = [], delays = [], progress = [];
