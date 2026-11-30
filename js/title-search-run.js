@@ -18,7 +18,7 @@ async function searchProvider(provider, query, credentials) {
     });
     const data = await response.json();
     if (response.ok && Array.isArray(data.results)) return { results: data.results };
-    return { error: ['auth', 'quota', 'input', 'timeout'].includes(data.error) ? data.error : 'upstream' };
+    return { error: ['auth', 'quota', 'rate_limit', 'input', 'timeout'].includes(data.error) ? data.error : 'upstream' };
   } catch {
     return { error: 'upstream' };
   }

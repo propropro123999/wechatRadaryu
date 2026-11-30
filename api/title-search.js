@@ -2,7 +2,8 @@ import { createHash, createHmac } from 'node:crypto';
 
 const WSA_HOST = 'wsa.tencentcloudapi.com';
 const CONTENT_TYPE = 'application/json; charset=utf-8';
-const QUOTA = /quota|limit|balance|arrears|resourceinsufficient|resourcesoldout/i;
+const RATE_LIMIT = /^RequestLimitExceeded(?:\.|$)|throttl|rate.?limit|too.?many.?requests/i;
+const QUOTA = /^LimitExceeded(?:\.|$)|quota|balance|arrears|resourceinsufficient|resourcesoldout/i;
 const AUTH = /auth|signature|credential|secret|unauthorized|permission/i;
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
@@ -33,7 +34,8 @@ function wsaRequest(query, { secretId, secretKey }, now = Date.now()) {
 }
 
 function classify(status, code = '') {
-  if (status === 429 || status === 432 || status === 433 || QUOTA.test(code)) return 'quota';
+  if (status === 429 || RATE_LIMIT.test(code)) return 'rate_limit';
+  if (status === 432 || status === 433 || QUOTA.test(code)) return 'quota';
   if (status === 401 || status === 403 || AUTH.test(code)) return 'auth';
   return 'upstream';
 }
@@ -74,7 +76,7 @@ export default async function handler(request, response) {
     const upstream = await fetch(wsa ? 'https://' + WSA_HOST + '/' : 'https://api.tavily.com/search', {
       ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000)
     });
-    const failProvider = error => fail(error === 'auth' ? 401 : error === 'quota' ? 429 : 502, error);
+    const failProvider = error => fail(error === 'auth' ? 401 : ['quota', 'rate_limit'].includes(error) ? 429 : 502, error);
     if (!upstream.ok) return failProvider(classify(upstream.status));
     const payload = await upstream.json();
     const wsaError = payload?.Response?.Error;

@@ -15,7 +15,8 @@ const COLUMN_LIMIT = 256;
 const HEADER = /^(?:文章标题|内容标题|新闻标题|稿件标题|标题|标题名称|title|headline|article\s*title)$/i;
 const ERROR_TEXT = {
   auth: '鉴权失败，请检查秘钥和接口权限',
-  quota: '请求受限，请检查额度或稍后重试',
+  quota: '接口额度不足，请检查账户额度',
+  rate_limit: '请求过于频繁，重试后仍受限，请稍后再试',
   input: '秘钥格式无效',
   timeout: '请求超时',
   upstream: '接口暂不可用'

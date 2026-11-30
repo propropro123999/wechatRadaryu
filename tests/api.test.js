@@ -183,7 +183,17 @@ try {
   globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'AuthFailure.SignatureFailure', Message: 'fake-secret' } } });
   assert.deepEqual((await callSearch(wsaInput)).data, { error: 'auth' });
   globalThis.fetch = async () => new Response('', { status: 429 });
-  assert.equal((await callSearch(tavilyInput)).code, 429);
+  const limited = await callSearch(tavilyInput);
+  assert.equal(limited.code, 429);
+  assert.deepEqual(limited.data, { error: 'rate_limit' });
+  for (const status of [432, 433]) {
+    globalThis.fetch = async () => new Response('', { status });
+    assert.deepEqual((await callSearch(tavilyInput)).data, { error: 'quota' });
+  }
+  globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'RequestLimitExceeded' } } });
+  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'rate_limit' });
+  globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'ResourceInsufficient' } } });
+  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'quota' });
   globalThis.fetch = async () => { throw new DOMException('fake-tavily', 'TimeoutError'); };
   assert.deepEqual((await callSearch(tavilyInput)).data, { error: 'timeout' });
 } finally {
@@ -249,3 +259,19 @@ assert.equal(report[0].warnings.tavily, 'quota');
 assert.equal(report[4].warnings.tavily, 'quota');
 assert.equal(report[4].sources.length, 1);
 console.log('PASS: title search runs in batches of four, backs off and refines, preserves order, and keeps available results');
+
+const limitedQueries = [];
+const limitedDelays = [];
+const limitedReport = await runSearch(titles, { wsa: {}, tavily: {} }, () => {}, async (provider, query) => {
+  if (provider === 'tavily') {
+    limitedQueries.push(query);
+    if (query === titles[0]) return { error: 'rate_limit' };
+  }
+  return { results: [doc('https://example.com/article', query)] };
+}, async delay => { limitedDelays.push(delay); });
+assert.deepEqual(limitedDelays, [1500, 3000]);
+assert.equal(limitedQueries.filter(query => query === titles[0]).length, 3);
+assert.ok(limitedQueries.includes(titles[4]));
+assert.equal(limitedReport[0].warnings.tavily, 'rate_limit');
+assert.equal(limitedReport[4].warnings.tavily, undefined);
+console.log('PASS: transient rate limits retry twice without disabling later lookups; exhausted quotas stop the provider');
