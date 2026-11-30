@@ -5,6 +5,10 @@ import { dirname, resolve } from 'node:path';
 import vm from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const vercel = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8'));
+assert.equal(vercel.cleanUrls, true, 'Pages support extensionless URLs');
+assert.equal(vercel.proxy, undefined, 'Toolbox pages do not use routing middleware');
+assert.ok(!existsSync(resolve(root, 'middleware.js')), 'Vercel must not auto-detect toolbox middleware');
 const context = { window: {} };
 vm.runInNewContext(readFileSync(resolve(root, 'js/nav.js'), 'utf8'), context);
 const tools = context.window.NAV_ITEMS;
