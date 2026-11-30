@@ -293,91 +293,73 @@ assert.deepEqual(budgetResult.warnings, { wsa: 'timeout' });
 assert.equal(budgetResult.sources[0].url, 'https://example.com/second-interface');
 console.log('PASS: T search starts before Y finishes and retains results when Y exhausts its retries');
 
-const quotaEnv = ['TITLE_SEARCH_ACCESS_CODES', 'TITLE_SEARCH_WEEKLY_LIMIT', 'KV_REST_API_URL', 'KV_REST_API_TOKEN',
-  'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'];
-const priorEnv = Object.fromEntries(quotaEnv.map(name => [name, process.env[name]]));
-const quotaData = new Map(), callsToRedis = [];
-const quotaInput = { action: 'quota', accessCode: 'fixture-access' };
-const batchInput = { ...quotaInput, action: 'search', titles: ['电池工艺'], credentials: { y: { id: 'fake-id', key: 'fake-secret' }, t: { key: 'fake-tavily' } } };
+const redisEnv = ['KV_REST_API_URL', 'KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'];
+const priorEnv = Object.fromEntries(redisEnv.map(name => [name, process.env[name]]));
+const batchInput = { action: 'search', titles: ['电池工艺'], credentials: { y: { id: 'fake-id', key: 'fake-secret' }, t: { key: 'fake-tavily' } } };
+const testY = { action: 'test', provider: 'y', credentials: batchInput.credentials.y, titles: ['never forward'] };
+const testT = { action: 'test', provider: 't', credentials: batchInput.credentials.t };
 try {
-  for (const name of quotaEnv) delete process.env[name];
-  assert.deepEqual((await callSearch(quotaInput)).data, { error: 'access_unconfigured' });
-  process.env.TITLE_SEARCH_ACCESS_CODES = 'fixture-access:2,fixture-other';
-  assert.equal((await callSearch({ ...quotaInput, accessCode: 'wrong' })).code, 401);
+  for (const name of redisEnv) delete process.env[name];
+  assert.equal((await callSearch({ action: 'quota' })).code, 400);
   assert.equal((await callSearch({ ...batchInput, titles: [' '] })).code, 400);
   assert.equal((await callSearch({ ...batchInput, credentials: {} })).code, 400);
   assert.equal((await callSearch({ ...batchInput, titles: ['a', 'b', 'c', 'd', 'e'] })).code, 400);
-  assert.deepEqual((await callSearch(batchInput)).data, { error: 'quota_unavailable' });
-  process.env.KV_REST_API_URL = 'https://quota.example/';
-  process.env.KV_REST_API_TOKEN = 'fixture-redis-token';
-  const cutoff = Date.parse('2026-01-04T16:00:00Z');
-  Date.now = () => cutoff - 1;
-  let providerCalls = 0;
+  assert.equal((await callSearch({ ...testY, credentials: { key: 'fake-secret' } })).code, 400);
+  assert.equal((await callSearch({ ...testT, provider: 'other' })).code, 400);
+  assert.equal((await callSearch(testT, { origin: 'https://elsewhere.example' })).code, 403);
+  const providerCalls = [], rateBuckets = new Map();
   globalThis.fetch = async (url, options) => {
     const data = JSON.parse(options.body);
-    if (url === 'https://quota.example/') {
-      const [command, lua, keys, bucket, limitText, countText, expires] = data;
+    if (url === 'https://limiter.example/') {
+      const [command, lua, keys, bucket] = data;
       assert.equal(options.headers.Authorization, 'Bearer fixture-redis-token');
-      assert.equal(options.redirect, 'error');
       assert.equal(command, 'EVAL');
       assert.equal(keys, '1');
-      assert.match(lua, /if count > remaining then return \{0, remaining\} end[\s\S]*INCRBY[\s\S]*EXPIREAT/);
-      assert.match(bucket, /^title-search:weekly:2026-W0[12]:[a-f\d]{64}$/);
-      assert.doesNotMatch(options.body, /fixture-access|fake-secret|fake-tavily|电池工艺/);
-      callsToRedis.push({ bucket, expires: Number(expires) });
-      const remaining = Number(limitText) - (quotaData.get(bucket) || 0);
-      const count = Number(countText);
-      if (count > remaining) return Response.json({ result: [0, remaining] });
-      if (count) quotaData.set(bucket, (quotaData.get(bucket) || 0) + count);
-      return Response.json({ result: [1, remaining - count] });
+      assert.match(lua, /count >= 10[\s\S]*INCR[\s\S]*EXPIRE', KEYS\[1\], 60/);
+      assert.match(bucket, /^title-search:connection:[a-f\d]{64}$/);
+      assert.doesNotMatch(options.body, /fake-secret|fake-tavily|192\.0\.2/);
+      const count = rateBuckets.get(bucket) || 0;
+      if (count === 10) return Response.json({ result: 1 });
+      rateBuckets.set(bucket, count + 1);
+      return Response.json({ result: 0 });
     }
-    providerCalls++;
+    providerCalls.push({ url, data });
     if (url === 'https://wsa.tencentcloudapi.com/') {
       return Response.json({ Response: { Pages: [JSON.stringify({ url: 'https://example.com/article', title: data.Query })] } });
     }
     assert.equal(url, 'https://api.tavily.com/search');
-    return new Response('', { status: 432 });
+    assert.equal(options.headers.Authorization, 'Bearer fake-tavily');
+    return new Response('private upstream details', { status: 432 });
   };
-  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
-  assert.deepEqual((await callSearch({ ...quotaInput, accessCode: 'fixture-other' })).data, { remaining: 200, limit: 200 });
-  process.env.TITLE_SEARCH_WEEKLY_LIMIT = '20';
-  assert.deepEqual((await callSearch({ ...quotaInput, accessCode: 'fixture-other' })).data, { remaining: 20, limit: 20 });
-  assert.deepEqual((await callSearch({ ...batchInput, titles: ['a', 'b', 'c'] })).data, { error: 'weekly_quota', remaining: 2, limit: 2 });
-  assert.equal(providerCalls, 0);
-  const [accepted, concurrent] = await Promise.all([
-    callSearch({ ...batchInput, titles: [' 电池工艺 ', '电池工艺'] }), callSearch({ ...batchInput, titles: ['电机', '电控'] })
-  ]);
+  const accepted = await callSearch({ ...batchInput, titles: [' 电池工艺 ', '电池工艺'] });
   assert.equal(accepted.code, 200);
   assert.equal(accepted.headers['Cache-Control'], 'no-store');
   assert.deepEqual(accepted.data, {
-    results: [{ title: '电池工艺', sources: [{ title: '电池工艺', url: 'https://example.com/article', site: 'example' }], warnings: { t: 'quota' } }],
-    remaining: 1, limit: 2
+    results: [{ title: '电池工艺', sources: [{ title: '电池工艺', url: 'https://example.com/article', site: 'example' }], warnings: { t: 'quota' } }]
   });
-  assert.deepEqual(concurrent.data, { error: 'weekly_quota', remaining: 1, limit: 2 });
-  assert.equal(providerCalls, 2);
+  assert.equal(providerCalls.length, 2);
   const finalTitle = await callSearch({ ...batchInput, unavailable: { y: 'rate_limit', t: 'quota' } });
-  assert.equal(finalTitle.data.remaining, 0);
   assert.deepEqual(finalTitle.data.results[0].warnings, { t: 'quota' });
-  assert.equal(providerCalls, 3, 'Later batches skip an exhausted provider, not a temporarily rate-limited one');
-  const previousWeek = callsToRedis[0];
-  assert.equal(previousWeek.expires, (cutoff + 86400000) / 1000);
-  Date.now = () => cutoff;
-  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
-  assert.notEqual(callsToRedis.at(-1).bucket, previousWeek.bucket);
-  assert.equal(callsToRedis.at(-1).expires, (cutoff + 8 * 86400000) / 1000);
-  delete process.env.KV_REST_API_URL;
-  delete process.env.KV_REST_API_TOKEN;
-  process.env.UPSTASH_REDIS_REST_URL = 'https://quota.example/';
-  process.env.UPSTASH_REDIS_REST_TOKEN = 'fixture-redis-token';
-  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
-  globalThis.fetch = async () => new Response('', { status: 503 });
-  assert.equal((await callSearch(batchInput)).code, 503);
+  assert.equal(providerCalls.length, 3, 'Later batches skip an exhausted provider, not a temporarily rate-limited one');
+  const connection = await callSearch(testY);
+  assert.equal(connection.headers['Cache-Control'], 'no-store');
+  assert.deepEqual(connection.data, { ok: true });
+  assert.deepEqual(await callSearch(testT).then(result => result.data), { error: 'quota' });
+  assert.deepEqual(providerCalls.slice(3).map(({ data }) => data), [{ Query: '天气', Mode: 0 }, { query: '天气', max_results: 1, search_depth: 'basic' }]);
+  process.env.KV_REST_API_URL = 'https://limiter.example/';
+  process.env.KV_REST_API_TOKEN = 'fixture-redis-token';
+  const firstIP = { 'x-forwarded-for': '192.0.2.1' };
+  const checks = await Promise.all(Array.from({ length: 11 }, () => callSearch(testY, firstIP)));
+  assert.equal(checks.filter(result => result.code === 200).length, 10);
+  assert.equal(checks.filter(result => result.code === 429).length, 1);
+  assert.deepEqual((await callSearch(testY, { 'x-forwarded-for': '192.0.2.1, 192.0.2.2' })).data, { error: 'test_limited' });
+  assert.equal((await callSearch(testY, { 'x-forwarded-for': '192.0.2.2' })).code, 200);
+  assert.equal((await callSearch(batchInput, firstIP)).code, 200, 'Connection rate limits must not affect search');
 } finally {
-  for (const name of quotaEnv) {
+  for (const name of redisEnv) {
     if (priorEnv[name] === undefined) delete process.env[name];
     else process.env[name] = priorEnv[name];
   }
-  Date.now = originalNow;
   globalThis.fetch = originalFetch;
 }
-console.log('PASS: access codes gate provider calls; Redis atomically reserves titles, preserves overage balances, and resets Monday 00:00 in Shanghai without storing credentials');
+console.log('PASS: title search needs no access code or Redis; connection checks call only the selected provider and are optionally rate-limited');

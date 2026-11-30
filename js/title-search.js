@@ -5,8 +5,9 @@ const titles = $('titles');
 const sheet = $('sheet');
 const column = $('column');
 const skipHeader = $('skip-header');
-const accessInput = $('access-code');
-const keyInputs = ['y-id', 'y-key', 't-key'].map($);
+const keyInputs = { y: { id: $('y-id'), key: $('y-key') }, t: { key: $('t-key') } };
+const localKey = provider => 'title-search:credentials:' + provider;
+const validKey = value => typeof value === 'string' && /^[\w-]{1,256}$/.test(value);
 const importStatus = $('import-status');
 const searchStatus = $('search-status');
 const tables = $('report-tables');
@@ -15,12 +16,6 @@ const ROW_LIMIT = 2000;
 const COLUMN_LIMIT = 256;
 const HEADER = /^(?:文章标题|内容标题|新闻标题|稿件标题|标题|标题名称|title|headline|article\s*title)$/i;
 const PROVIDERS = { y: 'Y接口', t: 'T接口' };
-const ACCESS_ERROR = {
-  access_denied: '访问口令不正确，请核对后重试。',
-  access_unconfigured: '尚未配置访问口令，请联系工具管理员。',
-  quota_unavailable: '本周额度服务不可用，请联系工具管理员或稍后再试。',
-  input: '提交内容或接口密钥格式不正确。'
-};
 const ERROR_TEXT = {
   auth: '鉴权失败，请检查秘钥和接口权限',
   quota: '接口额度不足，请检查账户额度',
@@ -48,38 +43,66 @@ function updateCount() {
   notice($('title-count'), count + ' / ' + LIMIT + ' 条', count > LIMIT);
 }
 
-function updateQuota({ remaining, limit } = {}) {
-  notice($('weekly-quota'), Number.isSafeInteger(remaining) ?
-    '本周剩余 ' + remaining + ' / ' + limit + ' 条' : '输入访问口令后可查看本周额度。', remaining === 0);
-}
-
-async function requestSearch(action, accessCode, payload) {
+async function requestSearch(action, payload) {
   const response = await fetch('/api/title-search', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, accessCode, ...payload })
+    body: JSON.stringify({ action, ...payload })
   });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(), data);
   return data;
 }
 
-function readAccessCode() {
-  const code = accessInput.value.trim();
-  if (code) return code;
-  notice(searchStatus, '请填写访问口令。', true);
-  accessInput.focus();
+function readCredentials(provider, status) {
+  const credentials = {};
+  for (const [name, input] of Object.entries(keyInputs[provider])) {
+    const value = input.value.trim();
+    if (!validKey(value)) {
+      notice(status, '请填写完整的' + PROVIDERS[provider] + '授权信息，请勿包含空格。', true);
+      input.focus();
+      return;
+    }
+    credentials[name] = value;
+  }
+  return credentials;
 }
 
-async function checkQuota() {
-  const code = readAccessCode();
-  if (!code) return;
-  const button = $('check-quota');
-  button.disabled = true;
+function loadCredentials(provider) {
+  const inputs = keyInputs[provider];
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(localKey(provider))); } catch {}
+  for (const [name, input] of Object.entries(inputs)) input.value = validKey(saved?.[name]) ? saved[name] : '';
+}
+
+function saveCredentials(provider) {
+  const status = $('status-' + provider);
+  const credentials = readCredentials(provider, status);
+  if (!credentials) return;
   try {
-    const quota = await requestSearch('quota', code);
-    if (code === accessInput.value.trim()) updateQuota(quota);
+    localStorage.setItem(localKey(provider), JSON.stringify(credentials));
+    notice(status, '已保存到本机浏览器。');
+  } catch {
+    notice(status, '浏览器禁止本地保存。', true);
+  }
+}
+
+async function testConnection(provider) {
+  const status = $('status-' + provider);
+  const credentials = readCredentials(provider, status);
+  if (!credentials) return;
+  const button = $('test-' + provider);
+  const pending = '正在测试连接…';
+  const showResult = (message, error) => {
+    if (status.textContent === pending) notice(status, message, error);
+  };
+  button.disabled = true;
+  notice(status, pending);
+  try {
+    await requestSearch('test', { provider, credentials });
+    showResult('连接可用。');
   } catch (error) {
-    if (code === accessInput.value.trim()) notice($('weekly-quota'), ACCESS_ERROR[error.error] || '暂时无法查询本周额度。', true);
+    showResult(error.error === 'test_limited' ? '测试次数过多，请稍后再试。' :
+      Object.hasOwn(ERROR_TEXT, error.error) ? ERROR_TEXT[error.error] + '。' : '连接失败，请稍后重试。', true);
   } finally {
     button.disabled = false;
   }
@@ -269,40 +292,31 @@ document.querySelectorAll('[data-view]').forEach(tab=>tab.setAttribute('aria-pre
 
 async function startSearch(event) {
   event.preventDefault();
-  if (running || loadingFile || $('check-quota').disabled) return;
+  if (running || loadingFile) return;
   const queries = parseTitles(titles.value);
   if (!queries.length || queries.length > LIMIT || queries.some(title => title.length > MAX_TITLE_LENGTH)) {
     notice(searchStatus, '请准备 1–' + LIMIT + ' 条标题，每条最多 ' + MAX_TITLE_LENGTH + ' 字符。', true);
     titles.focus();
     return;
   }
-  const accessCode = readAccessCode();
-  if (!accessCode) return;
-  const keys = keyInputs.map(input => input.value.trim());
-  const invalid = keys.findIndex(value => !/^[\w-]{1,256}$/.test(value));
-  if (invalid >= 0) {
-    notice(searchStatus, '请填写两个接口的完整秘钥，请勿包含空格。', true);
-    keyInputs[invalid].focus();
-    return;
+  const credentials = {};
+  for (const provider of Object.keys(PROVIDERS)) {
+    credentials[provider] = readCredentials(provider, searchStatus);
+    if (!credentials[provider]) return;
   }
-  const credentials = { y: { id: keys[0], key: keys[1] }, t: { key: keys[2] } };
   running = true;
   $('title-fields').disabled = $('key-fields').disabled = $('start-search').disabled = true;
   const progress = $('search-progress');
   const results = [];
   const unavailable = {};
   try {
-    const quota = await requestSearch('quota', accessCode);
-    updateQuota(quota);
-    if (queries.length > quota.remaining) throw { ...quota, error: 'weekly_quota' };
     $('results').hidden = true;
     progress.max = queries.length;
     progress.value = 0;
     progress.hidden = false;
     notice(searchStatus, '开始分批检索 · 0 / ' + queries.length + ' 条');
     for (let offset = 0; offset < queries.length; offset += BATCH_SIZE) {
-      const batch = await requestSearch('search', accessCode, { titles: queries.slice(offset, offset + BATCH_SIZE), credentials, unavailable });
-      updateQuota(batch);
+      const batch = await requestSearch('search', { titles: queries.slice(offset, offset + BATCH_SIZE), credentials, unavailable });
       results.push(...batch.results);
       for (const { warnings } of batch.results) {
         for (const provider of Object.keys(PROVIDERS)) {
@@ -312,21 +326,15 @@ async function startSearch(event) {
       progress.value = results.length;
       if (results.length < queries.length && unavailable.y && unavailable.t) {
         showReport(results, true);
-        notice(searchStatus, '两个接口均不可用，已停止检索；未提交的标题不扣额度。', true);
+        notice(searchStatus, '两个接口均不可用，已停止检索。', true);
         return;
       }
       notice(searchStatus, '正在检索 · ' + results.length + ' / ' + queries.length + ' 条');
     }
     showReport(results);
     notice(searchStatus, '检索结束，报告就在下方。');
-  } catch (error) {
-    if (error.error === 'weekly_quota') {
-      updateQuota(error);
-      notice(searchStatus, error.remaining ? '本周只剩 ' + error.remaining + ' 条额度，请减少标题后再提交。' :
-        '本周额度已用完，下周一 00:00（北京时间）恢复。', true);
-    } else {
-      notice(searchStatus, ACCESS_ERROR[error.error] || '检索未能完成，请稍后重试。', true);
-    }
+  } catch {
+    notice(searchStatus, '检索未能完成，请稍后重试。', true);
     if (results.length) showReport(results, true);
   } finally {
     progress.hidden = true;
@@ -344,20 +352,30 @@ $('workbook-file').addEventListener('change', event => {
 });
 sheet.addEventListener('change', selectSheet);
 $('add-column').addEventListener('click', addColumn);
-const clearKeys = () => {
-  for (const input of [accessInput, ...keyInputs]) input.value = '';
-  updateQuota();
-};
 $('clear-keys').addEventListener('click', () => {
-  clearKeys();
-  notice(searchStatus, '已清空访问口令和密钥。');
-  accessInput.focus();
+  let cleared = true;
+  for (const provider of Object.keys(PROVIDERS)) {
+    for (const input of Object.values(keyInputs[provider])) input.value = '';
+    try { localStorage.removeItem(localKey(provider)); } catch { cleared = false; }
+    notice($('status-' + provider));
+  }
+  notice(searchStatus, cleared ? '已清空密钥及本机保存项。' : '已清空输入框，但无法清除本机保存项。', !cleared);
+  keyInputs.y.id.focus();
 });
-window.addEventListener('pageshow', event => { if (event.persisted) clearKeys(); });
-accessInput.addEventListener('input', () => updateQuota());
-$('check-quota').addEventListener('click', checkQuota);
+for (const provider of Object.keys(PROVIDERS)) {
+  loadCredentials(provider);
+  $('save-' + provider).addEventListener('click', () => saveCredentials(provider));
+  $('test-' + provider).addEventListener('click', () => testConnection(provider));
+  for (const input of Object.values(keyInputs[provider])) input.addEventListener('input', () => notice($('status-' + provider)));
+}
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  for (const provider of Object.keys(PROVIDERS)) {
+    loadCredentials(provider);
+    notice($('status-' + provider));
+  }
+});
 $('search-form').addEventListener('submit', startSearch);
 viewButtons.forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
 $('download-report').addEventListener('click', downloadReport);
 updateCount();
-updateQuota();

@@ -71,7 +71,7 @@
 .ts-check { display: flex; align-items: center; gap: 6px; }
 .ts-check input { accent-color: var(--ts-accent); }
 .ts-provider { margin-top: 14px; padding: 10px 12px 12px; border: 1px solid var(--ts-border); border-radius: 13px; }
-.ts-access { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.ts-provider-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
 .ts-provider-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
 .ts-provider-icon { display: grid; place-items: center; background: var(--ts-tint); color: var(--ts-accent); width: 33px; height: 33px; border-radius: 9px; }
 .ts-provider h3 { font-size: 15px; line-height: 1.4; }
@@ -82,7 +82,6 @@
 .ts-privacy p span { display: inline-block; color: var(--ts-accent); vertical-align: -.12em; margin-right: 3px; }
 .ts-text-button { flex: 0 0 auto; border: 0; background: none; color: var(--ts-accent); cursor: pointer; padding: 0; font-size: 12px !important; text-decoration: underline; text-underline-offset: 3px; }
 .ts-action { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 16px; margin-top: 14px; border: 1px solid #e5dcf8; border-radius: 15px; background: #f3eefc; }
-.ts-action .ts-quota { color: var(--ts-accent); font-weight: 750; font-variant-numeric: tabular-nums; margin-top: 5px; }
 .ts-primary { min-height: 45px; padding-inline: 19px; background: var(--ts-accent); border-color: var(--ts-accent); color: white; box-shadow: 0 3px 8px #5437b22c; }
 .ts-primary:hover { background: #492ba8; }
 .ts-message:not(:empty) { margin-top: 8px; overflow-wrap: anywhere; }

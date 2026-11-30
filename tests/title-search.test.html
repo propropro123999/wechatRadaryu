@@ -25,7 +25,7 @@
     const providerNames = /元宝|腾讯云|WSA|SearchPro|Tavily|SecretId|SecretKey/i;
     assert(!providerNames.test(d.body.innerText) && ![...d.querySelectorAll('[placeholder]')].some(input => providerNames.test(input.placeholder)), 'Page labels and placeholders must not name providers');
     assert(d.body.innerText.includes('Y接口 ID') && d.body.innerText.includes('T接口 Key'), 'Page must use neutral interface labels');
-    assert($('weekly-quota').textContent.includes('输入访问口令'), 'Quota should not be guessed before the server responds');
+    assert(!$('access-code') && !$('check-quota') && !$('weekly-quota'), 'No title-search access code or weekly quota controls');
     const a = '固态硬盘为什么越做越小？', b = '城市里的自动驾驶走到哪一步了？';
     $('titles').value = a + '\n' + a;
     $('titles').dispatchEvent(new w.Event('input'));
@@ -40,35 +40,43 @@
     assert(!d.querySelector('nav, a[href="index.html"]'), 'Standalone page must not link back to toolbox');
 
     const calls = [];
-    let partial = false, remaining = 200;
+    let partial = false;
+    const keys = ['fake-id', 'fake-key', 'fake-tavily'];
     w.fetch = async (path, options) => {
       const body = JSON.parse(options.body);
       calls.push(body);
       assert(path === '/api/title-search', 'Expected same-origin search endpoint');
-      assert(body.accessCode === 'fixture-access', 'Each request should carry the title-search access code');
-      if (body.action === 'quota') {
-        assert(!body.credentials && !body.titles, 'Quota should not receive keys or titles');
-        return w.Response.json({ remaining, limit: 200 });
+      assert(!Object.hasOwn(body, 'accessCode'), 'Requests must not carry an access code');
+      if (body.action === 'test') {
+        assert(!body.titles, 'Tests must not send pasted titles');
+        assert(JSON.stringify(body.credentials) === JSON.stringify(body.provider === 'y' ? { id: keys[0], key: keys[1] } : { key: keys[2] }),
+          'Each test must send only its own keys');
+        return body.provider === 'y' ? w.Response.json({ ok: true }) : w.Response.json({ error: 'quota' }, { status: 502 });
       }
       assert(body.action === 'search' && body.titles.length <= 4, 'Search requests should be batched');
-      remaining -= body.titles.length;
-      return w.Response.json({ remaining, limit: 200, results: body.titles.map((title, i) => ({
+      return w.Response.json({ results: body.titles.map((title, i) => ({
         title, sources: [{ url: 'https://www.ithome.com/' + (i + 1), title, site: 'IT之家' }],
         warnings: partial ? { t: 'quota' } : {}
       })) });
     };
     $('start-search').click();
     assert($('search-status').textContent.includes('请填写'), 'Missing credentials should prevent searching');
-    assert(calls.length === 0, 'Invalid submissions should not use quota');
-    const keys = ['fake-id', 'fake-key', 'fake-tavily'];
-    $('access-code').value = 'fixture-access';
-    $('check-quota').click();
-    await waitFor(() => $('weekly-quota').textContent.includes('200 / 200'), 'Quota should be loaded from the server');
+    assert(calls.length === 0, 'Invalid submissions should not call either interface');
+    $('test-y').click();
+    assert(calls.length === 0 && $('status-y').textContent.includes('请填写'), 'Incomplete credentials must not be tested');
     ['y-id', 'y-key', 't-key'].forEach((id, i) => { $(id).value = keys[i]; });
+    const savedY = 'title-search:credentials:y', savedT = 'title-search:credentials:t';
+    $('test-y').click();
+    $('test-t').click();
+    await waitFor(() => $('status-y').textContent.includes('连接可用') && $('status-t').textContent.includes('接口额度不足'), 'Connection test results must appear in their own cards');
+    assert(!w.localStorage.getItem(savedY) && !w.localStorage.getItem(savedT), 'Testing or typing must not persist credentials');
+    $('save-y').click();
+    assert(JSON.parse(w.localStorage.getItem(savedY)).id === keys[0] && !w.localStorage.getItem(savedT), 'Save only the chosen interface');
+    $('save-t').click();
+    assert(JSON.parse(w.localStorage.getItem(savedT)).key === keys[2] && calls.length === 2, 'Saving must not contact the server');
     $('start-search').click();
     await waitFor(() => !$('results').hidden, 'Results were not displayed');
-    assert(calls.length === 3 && calls[2].action === 'search', 'Submit one search batch with both titles after checking quota');
-    assert($('weekly-quota').textContent.includes('198 / 200'), 'Only submitted unique titles should use quota');
+    assert(calls.length === 3 && calls[2].action === 'search', 'Submit one search batch with both titles without checking quota');
     assert(JSON.stringify(calls[2].credentials) === JSON.stringify({ y: { id: keys[0], key: keys[1] }, t: { key: keys[2] } }),
       'Both sets of keys go only in the search body');
     assert(d.querySelectorAll('[data-table="compact"] tbody a[target="_blank"]').length === 2, 'Display the matched sources from the server');
@@ -84,10 +92,6 @@
     assert(filename.endsWith('.html') && html.includes(a) && html.includes(b), 'Download one HTML report for all titles');
     assert(html.includes('data-table="compact"') && html.includes('data-table="long"') && keys.every(key => !html.includes(key)), 'Report contains both views but no keys');
 
-    remaining = 1;
-    $('start-search').click();
-    await waitFor(() => $('search-status').textContent.includes('本周只剩 1 条'), 'Over-quota submission should be explained');
-    assert(calls.length === 4 && calls[3].action === 'quota' && $('weekly-quota').textContent.includes('1 / 200'), 'Over-quota submission must not search or consume quota');
     partial = true;
     $('titles').value = b;
     $('start-search').click();
@@ -96,30 +100,21 @@
     $('download-report').click();
     const partialHtml = await blob.text();
     assert(partialHtml.includes('部分检索未完成') && !/Y接口|T接口|接口额度|ts-provider-warning|\/api\/title-search/.test(partialHtml) &&
-      !providerNames.test(partialHtml) && [...keys, 'fixture-access'].every(key => !partialHtml.includes(key)), 'Partial report should show only a neutral notice, without aliases, errors, endpoints, or keys');
-    assert(calls.length === 6 && $('weekly-quota').textContent.includes('0 / 200'), 'Accepted title should use the last slot even when one interface fails');
-    $('start-search').click();
-    await waitFor(() => $('search-status').textContent.includes('本周额度已用完'), 'Exhausted quota should be explained');
-    assert(calls.length === 7 && calls[6].action === 'quota', 'Exhausted quota must not make search requests');
-    $('clear-keys').click();
-    assert([...d.querySelectorAll('input[type="password"]')].every(input => !input.value), 'Clear keys should empty the credentials');
+      !providerNames.test(partialHtml) && keys.every(key => !partialHtml.includes(key)), 'Partial report should show only a neutral notice, without aliases, errors, endpoints, or keys');
     const reloaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
     w.location.reload();
     await reloaded;
-    assert(frame.contentDocument.getElementById('weekly-quota').textContent.includes('输入访问口令'), 'Reload should not restore a local quota or access code');
     const reopened = frame.contentWindow;
     const reopenedInput = id => reopened.document.getElementById(id);
+    assert(['y-id', 'y-key', 't-key'].every((id, i) => reopenedInput(id).value === keys[i]), 'Reload should restore explicitly saved keys');
     const batches = [];
     let bothUnavailable = false;
     reopened.fetch = async (_path, options) => {
       const body = JSON.parse(options.body);
-      if (body.action === 'quota') return reopened.Response.json({ remaining: 200, limit: 200 });
       batches.push(body);
-      return reopened.Response.json({ remaining: 200 - batches.flatMap(batch => batch.titles).length, limit: 200,
+      return reopened.Response.json({
         results: body.titles.map(title => ({ title, sources: [], warnings: { t: 'quota', y: bothUnavailable ? 'auth' : 'rate_limit' } })) });
     };
-    reopenedInput('access-code').value = 'fixture-access';
-    ['y-id', 'y-key', 't-key'].forEach((id, i) => { reopenedInput(id).value = keys[i]; });
     reopenedInput('titles').value = '第一条\n第二条\n第三条\n第四条\n第五条';
     reopenedInput('start-search').click();
     await waitFor(() => !reopenedInput('results').hidden, 'All batches should appear in one report');
@@ -130,10 +125,12 @@
     reopenedInput('start-search').click();
     await waitFor(() => reopenedInput('search-status').textContent.includes('两个接口均不可用'), 'Both unavailable providers should stop the run');
     assert(batches.length === 1 && batches[0].titles.length === 4, 'Later titles must not be submitted');
-    assert(reopenedInput('weekly-quota').textContent.includes('196 / 200'), 'Unsubmitted titles must not use quota');
     assert(reopenedInput('result-summary').textContent.includes('4 个标题') &&
       reopenedInput('result-warning').textContent.includes('部分标题未处理'), 'Keep the partial report and identify it as incomplete');
-    result.textContent = 'PASS: title search imports CSV, reads server quota, stops submitting batches when both interfaces are unavailable, and exports HTML without interface details or keys';
+    reopenedInput('clear-keys').click();
+    assert([...reopened.document.querySelectorAll('input[type="password"]')].every(input => !input.value), 'Clear keys should empty the credentials');
+    assert(!reopened.localStorage.getItem(savedY) && !reopened.localStorage.getItem(savedT), 'Clear keys should delete both saved entries');
+    result.textContent = 'PASS: title search imports CSV, saves and clears keys only locally, tests providers independently, and exports a neutral HTML report';
   } catch (error) {
     result.textContent = 'FAIL: ' + error.message;
   }
