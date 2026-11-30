@@ -241,6 +241,43 @@ assert.equal(matchSources(title, [], Array.from({ length: 12 }, (_, i) => doc('h
 assert.deepEqual(parseTitles(' 一条\r\n一条\n\n两条\r三条 '), ['一条', '两条', '三条']);
 console.log('PASS: title matching normalizes text, refines queries, filters and ranks sources, de-duplicates URLs and caps results at 10');
 
+const reportedTitle = '卖马桶的、卖味精的、卖香皂的，正在给全球AI芯片供货';
+const punctuationVariant = '卖马桶的､卖味精的､卖香皂的,正在给全球AI芯片供货';
+const marsbitArticle = doc('https://news.marsbit.co/20261117214509496164.html', punctuationVariant, '江苏反诈网');
+const guanchaArticle = doc('https://user.guancha.cn/main/content?id=1773511', reportedTitle + '_风闻');
+const marsbitProfile = doc('https://www.marsbit.co/userCenter/63477abfe0e44b0e9467ef080b37c98e', '半导体产业纵横', '火星财经', reportedTitle);
+const reportedArticles = [
+  [doc('https://news.qq.com/rain/a/20261117A0BOLI00', punctuationVariant), '腾讯新闻'],
+  [doc('https://m.21jingji.com/article/20261118/herald/7917903633c7770129b16457abcc023e.html', punctuationVariant), '21财经'],
+  [doc('https://www.163.com/dy/article/LBV5VAVV0552OH9Y.html', punctuationVariant), '网易'],
+  [doc('https://www.cevsn.com/zjpl/d/12896.html', punctuationVariant, '中经视野'), '中经视野'],
+  [marsbitArticle, '火星财经'],
+  [doc('https://www.36kr.com/p/4073675553920135', reportedTitle), '36氪'],
+  [guanchaArticle, '观察者网'],
+  [doc('https://www.xueqiu.com/3261990793/417266012', punctuationVariant + ' 近日,TOTO宣布在福冈县丰前市新建一座半导体制造装置核心部件的量产工厂,投资约600亿日元,加上大分县中津市两座工厂约...'), '雪球'],
+  [doc('https://caifuhao.eastmoney.com/news/20261117185303929851340', reportedTitle + ' - 财富号', '财富号'), '东方财富']
+];
+const expectedSites = Object.fromEntries(reportedArticles.map(([article, site]) => [article.url, site]));
+const articles = reportedArticles.map(([article]) => article);
+for (const useWsa of [true, false]) {
+  const candidates = [marsbitProfile, ...articles];
+  const sources = matchSources(reportedTitle, useWsa ? candidates : [], useWsa ? [] : candidates);
+  assert.deepEqual(Object.fromEntries(sources.map(source => [source.url, source.site])), expectedSites);
+}
+assert.equal(wsaConfidence(reportedTitle, [marsbitProfile]), 0, 'A profile snippet must not suppress query refinement');
+const nonArticles = [
+  doc('https://example.com/author/123', reportedTitle),
+  doc('https://example.com/columns/ai', reportedTitle),
+  doc('https://example.com/category?name=chips', reportedTitle)
+];
+assert.deepEqual(matchSources(reportedTitle, nonArticles, nonArticles), []);
+assert.deepEqual(matchSources(reportedTitle, [], [
+  doc('https://example.com/article/1', '半导体产业纵横', '', reportedTitle)
+]), [], 'A snippet alone cannot make an unrelated supplementary result relevant');
+assert.equal(matchSources(title, [doc('https://news.example.org/story', title, '江苏反诈网')], [])[0].site, 'news.example.org');
+assert.equal(matchSources(title, [doc('https://example.org/story', title, 'Example News')], [])[0].site, 'Example News');
+console.log('PASS: reported articles use domain-based media labels; profiles, category pages and unrelated supplementary headlines are excluded');
+
 const titles = Array.from({ length: 5 }, (_, i) => '标题检索验证 ' + i);
 const calls = [], delays = [], progress = [];
 const report = await runSearch(titles, { wsa: {}, tavily: {} }, count => progress.push(count), async (provider, query) => {
@@ -335,7 +372,7 @@ try {
   assert.equal(accepted.code, 200);
   assert.equal(accepted.headers['Cache-Control'], 'no-store');
   assert.deepEqual(accepted.data, {
-    results: [{ title: '电池工艺', sources: [{ title: '电池工艺', url: 'https://example.com/article', site: 'example' }], warnings: { t: 'quota' } }]
+    results: [{ title: '电池工艺', sources: [{ title: '电池工艺', url: 'https://example.com/article', site: 'example.com' }], warnings: { t: 'quota' } }]
   });
   assert.equal(providerCalls.length, 2);
   const finalTitle = await callSearch({ ...batchInput, unavailable: { y: 'rate_limit', t: 'quota' } });
