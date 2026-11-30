@@ -1,4 +1,7 @@
 import { next } from '@vercel/functions';
+import { isIP } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { redisCommand } from './lib/redis-rest.js';
 
 const PUBLIC = new Set([
   '/title-search', '/title-search.html', '/api/title-search',
@@ -9,6 +12,12 @@ const PUBLIC = new Set([
 const COOKIE = '__Host-luyu-toolbox';
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const UNLOCK = '/toolbox-unlock';
+const THROTTLE = `local failures = tonumber(redis.call('GET', KEYS[1]) or '0')
+if failures >= 10 then return 1 end
+if ARGV[1] == '0' and redis.call('INCR', KEYS[1]) == 1 then
+  redis.call('EXPIRE', KEYS[1], 900)
+end
+return 0`;
 const encoder = new TextEncoder();
 const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
 const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -19,6 +28,20 @@ const loginKey = (secret, code) => crypto.subtle.importKey('raw', encoder.encode
 const sign = (key, value) => crypto.subtle.sign('HMAC', key, encoder.encode(value));
 const verify = (key, signature, value) => crypto.subtle.verify('HMAC', key, signature, encoder.encode(value));
 const signatureInput = (payload, code) => 'toolbox-session-v1:' + payload + ':' + code;
+
+async function unlockBlocked(request, valid, env) {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || '';
+  const ip = isIP(forwarded) ? forwarded : 'unknown';
+  try {
+    const fingerprint = encode(await crypto.subtle.digest('SHA-256', encoder.encode(ip)));
+    const blocked = await redisCommand(['EVAL', THROTTLE, '1', 'toolbox:unlock:' + fingerprint, valid ? '1' : '0'], env);
+    if (blocked !== 0 && blocked !== 1) throw new Error('redis_unavailable');
+    return blocked === 1;
+  } catch {
+    if (!valid) await delay(500);
+    return false;
+  }
+}
 
 async function validSession(request, key, code) {
   const cookie = request.headers.get('cookie')?.split(';').map(pair => pair.trim()).find(pair => pair.startsWith(COOKIE + '='));
@@ -76,7 +99,9 @@ export async function toolboxGate(request, env) {
     const body = await request.text().catch(() => '');
     if (body.length > 4096) return gatePage(400, '无法读取提交内容，请重试。');
     const submitted = new URLSearchParams(body).get('code') || '';
-    if (!submitted || submitted.length > 256 || !await verify(key, await sign(key, code), submitted)) {
+    const valid = submitted.length > 0 && submitted.length <= 256 && await verify(key, await sign(key, code), submitted);
+    if (await unlockBlocked(request, valid, env)) return gatePage(429, '口令尝试次数过多，请 15 分钟后再试。');
+    if (!valid) {
       return gatePage(401, '口令不正确，请再试一次。');
     }
     const payload = (Math.floor(Date.now() / 1000) + SESSION_SECONDS) + '.' + crypto.randomUUID();

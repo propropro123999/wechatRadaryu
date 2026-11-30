@@ -7,8 +7,8 @@ const env = { TOOLBOX_ACCESS_CODE: 'fixture-toolbox', TOOLBOX_COOKIE_SECRET: 'fi
 const request = (path, options) => new Request(origin + path, options);
 const gate = (path, options, config = env) => toolboxGate(request(path, options), config);
 const pass = response => response.headers.get('x-middleware-next') === '1';
-const unlock = (code, originHeader = origin, config = env) => gate('/toolbox-unlock', {
-  method: 'POST', headers: { origin: originHeader }, body: new URLSearchParams({ code })
+const unlock = (code, originHeader = origin, config = env, forwarded = '192.0.2.1') => gate('/toolbox-unlock', {
+  method: 'POST', headers: { origin: originHeader, 'x-forwarded-for': forwarded }, body: new URLSearchParams({ code })
 }, config);
 
 const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url)));
@@ -29,7 +29,9 @@ for (const path of ['/', '/index.html', '/site-nav.html', '/image-compress', '/4
 const notConfigured = await gate('/', {}, {});
 assert.equal(notConfigured.status, 503);
 assert.match(await notConfigured.text(), /尚未正确配置/);
+const started = performance.now();
 assert.equal((await unlock('wrong')).status, 401);
+assert.ok(performance.now() - started >= 490, 'Unconfigured Redis must delay a failed password check');
 assert.equal((await unlock(env.TOOLBOX_ACCESS_CODE, 'https://foreign.example')).status, 403);
 const success = await unlock(env.TOOLBOX_ACCESS_CODE);
 assert.equal(success.status, 303);
@@ -61,3 +63,43 @@ try {
   else process.env.TOOLBOX_ACCESS_CODE = oldCode;
 }
 console.log('PASS: toolbox gate protects pages and APIs, preserves public exceptions, and rejects invalid, expired, and rotated sessions');
+
+const redisEnv = { ...env, UPSTASH_REDIS_REST_URL: 'https://fixture-redis.example', UPSTASH_REDIS_REST_TOKEN: 'fixture-token' };
+const originalFetch = globalThis.fetch;
+const failures = new Map();
+let now = 0;
+try {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://fixture-redis.example/');
+    assert.equal(options.headers.Authorization, 'Bearer fixture-token');
+    assert.doesNotMatch(options.body, /192\.0\.2|fixture-toolbox|wrong/);
+    const [command, lua, keys, bucket, valid] = JSON.parse(options.body);
+    assert.equal(command, 'EVAL');
+    assert.equal(keys, '1');
+    assert.match(lua, /failures >= 10[\s\S]*ARGV\[1\] == '0'[\s\S]*INCR[\s\S]*EXPIRE', KEYS\[1\], 900/);
+    assert.match(bucket, /^toolbox:unlock:[\w-]{43}$/);
+    if (failures.get(bucket)?.expires <= now) failures.delete(bucket);
+    const state = failures.get(bucket) || { count: 0, expires: now + 900 };
+    if (state.count >= 10) return Response.json({ result: 1 });
+    if (valid === '0') failures.set(bucket, { ...state, count: state.count + 1 });
+    return Response.json({ result: 0 });
+  };
+  const attempt = (code = 'wrong', forwarded) => unlock(code, origin, redisEnv, forwarded);
+  assert.equal((await attempt(env.TOOLBOX_ACCESS_CODE)).status, 303);
+  assert.equal(failures.size, 0);
+  const responses = await Promise.all(Array.from({ length: 12 }, () => attempt()));
+  assert.equal(responses.filter(response => response.status === 401).length, 10);
+  assert.equal(responses.filter(response => response.status === 429).length, 2);
+  assert.equal((await attempt('wrong', '192.0.2.1, 192.0.2.3')).status, 429);
+  assert.equal((await attempt(env.TOOLBOX_ACCESS_CODE)).status, 429);
+  assert.equal((await attempt('wrong', '192.0.2.2, 192.0.2.1')).status, 401);
+  now = 900;
+  assert.equal((await attempt(env.TOOLBOX_ACCESS_CODE)).status, 303);
+  globalThis.fetch = async () => new Response('', { status: 503 });
+  const unavailableSince = performance.now();
+  assert.equal((await attempt()).status, 401);
+  assert.ok(performance.now() - unavailableSince >= 490, 'An unavailable Redis service must delay failed password checks');
+} finally {
+  globalThis.fetch = originalFetch;
+}
+console.log('PASS: toolbox unlock counts only failures per first forwarded IP, limits concurrent guesses, expires the window, and delays failures without Redis');
