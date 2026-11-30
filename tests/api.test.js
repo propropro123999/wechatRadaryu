@@ -215,6 +215,16 @@ assert.equal(wsaConfidence('甲乙丙丁戊', [doc('https://example.com/a', '甲
 assert.deepEqual(matchSources(title, wsa, tavily).map(hit => hit.site + '：' + hit.title), [
   'IT之家：' + title, '新浪财经：一篇储存观察', '腾讯新闻：新一代固态硬盘上市'
 ]);
+const wechat = query => doc('https://mp.weixin.qq.com/s?' + query, title);
+assert.deepEqual(matchSources(title, [wechat('__biz=publisher&mid=one&idx=1')], [
+  wechat('from=feed&idx=1&mid=one&__biz=publisher'),
+  wechat('__biz=publisher&mid=two&idx=1'),
+  wechat('__biz=publisher&mid=one&idx=2')
+]).map(hit => new URL(hit.url).search), [
+  '?__biz=publisher&mid=one&idx=1',
+  '?__biz=publisher&mid=two&idx=1',
+  '?__biz=publisher&mid=one&idx=2'
+]);
 assert.equal(matchSources(title, [], Array.from({ length: 12 }, (_, i) => doc('https://example.com/' + i, title))).length, 10);
 assert.deepEqual(parseTitles(' 一条\r\n一条\n\n两条\r三条 '), ['一条', '两条', '三条']);
 console.log('PASS: title matching normalizes text, refines queries, filters and ranks sources, de-duplicates URLs and caps results at 10');

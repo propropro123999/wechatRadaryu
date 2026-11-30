@@ -78,6 +78,16 @@ function urlOf(value) {
   return null;
 }
 
+function sourceKey(url, host) {
+  const path = url.pathname.replace(/\/+$/, '');
+  if (host === 'mp.weixin.qq.com' && path === '/s') {
+    const biz = url.searchParams.get('__biz');
+    const mid = url.searchParams.get('mid');
+    if (biz && mid) return host + path + JSON.stringify([biz, mid, url.searchParams.get('idx')]);
+  }
+  return host + path;
+}
+
 function features(title) {
   const runs = title.match(/\p{Script=Han}+/gu) || [];
   const grams = length => runs.flatMap(run => {
@@ -120,7 +130,7 @@ function rankCandidates(title, docs, provider) {
       if (coverage < 0.25 && !core.some(has) && sim < 0.42) return [];
       rank = sim * 0.45 + coverage * 0.25 + (doc.score || 0) * 0.30;
     }
-    return [{ title: cleanTitle, url: url.href, site, rank, key: host + url.pathname.replace(/\/+$/, '') }];
+    return [{ title: cleanTitle, url: url.href, site, rank, key: sourceKey(url, host) }];
   }).sort((a, b) => b.rank - a.rank);
 }
 
