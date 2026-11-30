@@ -23,26 +23,7 @@
 .ts-brand-icon { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 10px; background: var(--ts-ink); color: white; font-size: 20px; }
 .ts-label { gap: 7px; border: 1px solid var(--ts-border); border-radius: 999px; padding: 4px 12px; color: var(--ts-muted); background: white; font-size: 12px; }
 .ts-label i { width: 6px; height: 6px; border-radius: 50%; background: #7f62d2; }
-.ts-hero {
-  position: relative; isolation: isolate; overflow: hidden;
-  min-height: 238px; display: flex; align-items: center;
-  padding: 32px 40px; border: 1px solid #e7dbfc; border-radius: 26px;
-  background: linear-gradient(105deg, #eee7ff, #f3edfe 64%, #fce9ef);
-}
-.ts-hero > div:first-child { max-width: 62%; }
-.ts-kicker { color: #54399c; font: 750 13px/1.4 var(--font-display); letter-spacing: .13em; }
-.ts-kicker span { color: #8d75c1; }
-.ts-hero h1 { font-size: clamp(34px, 5vw, 62px); line-height: 1.14; letter-spacing: -.05em; margin-block: 12px 13px; }
-.ts-hero h1 span { color: #754ad7; }
-.ts-lead { max-width: 36em; color: #49435e; font-size: 16px; }
-.ts-hero-art { position: absolute; z-index: -1; inset: 0 38px 0 auto; width: 278px; color: #6f48cf; }
-.ts-orbit { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); border: 1px dashed #9a78d77a; border-radius: 50%; }
-.ts-orbit-a { width: 208px; height: 156px; rotate: -18deg; transform-origin: 0 0; }
-.ts-orbit-b { width: 246px; height: 190px; rotate: 18deg; transform-origin: 0 0; }
-.ts-art-search, .ts-art-spark, .ts-art-link { position: absolute; display: grid; place-items: center; border-radius: 21%; box-shadow: 0 8px 26px #57358b18; }
-.ts-art-search { left: 83px; top: 64px; width: 114px; height: 114px; background: #fff9; border: 1px solid white; font-size: 65px; rotate: -11deg; }
-.ts-art-spark { left: 197px; top: 37px; width: 48px; height: 48px; background: #ffe2b9; color: #884d19; font-size: 24px; rotate: 13deg; }
-.ts-art-link { left: 38px; top: 147px; width: 46px; height: 46px; background: #dacbff; font-size: 24px; rotate: 11deg; }
+.ts-page-title { font-size: clamp(28px, 4vw, 42px); line-height: 1.2; letter-spacing: -.035em; margin-block: 12px 0; }
 .ts-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; margin-top: 20px; }
 .ts-card { min-width: 0; margin: 0; padding: 23px; border: 1px solid var(--ts-border); border-radius: 20px; background: #fff; box-shadow: 0 4px 18px #33215808; }
 .ts-card-head { display: flex; align-items: flex-start; gap: 12px; }
@@ -107,16 +88,10 @@
 @media (max-width: 760px) {
   .ts-top, .ts-main { width: calc(100% - 32px); }
   .ts-top { min-height: 60px; }
-  .ts-hero { min-height: 184px; padding: 23px 20px; border-radius: 20px; }
-  .ts-hero > div:first-child { max-width: min(75%, 425px); }
-  .ts-hero-art { right: -53px; transform: scale(.65); transform-origin: center right; }
   .ts-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
   .ts-card { padding: 16px; border-radius: 16px; }
-  .ts-lead { font-size: 14px; }
 }
 @media (max-width: 440px) {
-  .ts-hero > div:first-child { max-width: none; }
-  .ts-hero-art { right: -89px; top: -92px; opacity: .26; transform: scale(.53); }
   .ts-action strong { font-size: 14px; }
   .ts-action p { font-size: 12px; }
   .ts-primary { flex: 0 0 auto; padding-inline: 10px; font-size: 14px !important; }

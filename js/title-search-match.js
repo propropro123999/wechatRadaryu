@@ -17,11 +17,13 @@ const MEDIA = {
   'digitimes.com': 'DIGITIMES', 'digitimes.com.tw': 'DIGITIMES', 'trendforce.com': 'TrendForce',
   'toutiao.com': '今日头条', 'bilibili.com': '哔哩哔哩', 'zhihu.com': '知乎', 'reuters.com': 'Reuters',
   'bloomberg.com': 'Bloomberg', 'techcrunch.com': 'TechCrunch', 'tomshardware.com': "Tom’s Hardware",
-  'anandtech.com': 'AnandTech', 'theverge.com': 'The Verge'
+  'anandtech.com': 'AnandTech', 'theverge.com': 'The Verge',
+  'marsbit.co': '火星财经', 'guancha.cn': '观察者网', 'cevsn.com': '中经视野', 'xueqiu.com': '雪球'
 };
 const DOMAINS = Object.keys(MEDIA).sort((a, b) => b.length - a.length);
-const BLOCKED_DOMAINS = ['icviews.cn', 'baike.baidu.com', 'zhidao.baidu.com', 'wenku.baidu.com', 'so.html5.qq.com', 'tavily.com', 'wsa.tencentcloudapi.com', 'guba.eastmoney.com'];
+const BLOCKED_DOMAINS = ['icviews.cn', 'baike.baidu.com', 'zhidao.baidu.com', 'wenku.baidu.com', 'so.html5.qq.com', 'tavily.com', 'wsa.tencentcloudapi.com', 'guba.eastmoney.com', 'jd.com', 'tmall.com'];
 const JUNK = /^(?:首页|公司新闻|新闻资讯|关于我们)(?:\s*[-–—_|：:]|$)|价格报价行情|京东|天猫|百度百科|校招面经|真题解析|早鸟票|展览会_|英为财情|提供者\s*Investing\.com|胡润百富|QQ浏览器|^股吧$/i;
+const LISTING_PATH = /^\/(?:usercenter|users?|profiles?|authors?|channels?|categor(?:y|ies)|columns?|tags?|topics?)(?:\/[^/]+)?\/?$/i;
 const STOP = new Set(['什么', '如何', '怎么', '这个', '那个', '我们', '你们', '为何', '哪些', '一个', '以及', '可以', '不是', '已经']);
 const matchesHost = (host, domain) => host === domain || host.endsWith('.' + domain);
 const hostOf = url => url.hostname.replace(/^(?:(?:www|m)\.)+/, '');
@@ -88,8 +90,18 @@ function sourceKey(url, host) {
   return host + path;
 }
 
-function isHomepage(url) {
-  return url.pathname === '/' && !url.hash && [...url.searchParams.keys()].every(key => /^utm_/i.test(key));
+function isNonArticle(url) {
+  return LISTING_PATH.test(url.pathname) ||
+    (url.pathname === '/' && !url.hash && [...url.searchParams.keys()].every(key => /^utm_/i.test(key)));
+}
+
+function mediaName(host, supplied) {
+  const domain = DOMAINS.find(domain => matchesHost(host, domain));
+  if (domain) return MEDIA[domain];
+  const labels = host.split('.');
+  const brand = labels.length === 2 ? labels[0] : '';
+  if (brand && supplied.toLowerCase().match(/^[a-z0-9-]+/)?.[0] === brand) return supplied;
+  return host;
 }
 
 function features(title) {
@@ -110,12 +122,13 @@ function rankCandidates(title, docs, provider) {
   const words = title.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
   return docs.flatMap(doc => {
     const url = urlOf(doc.url);
-    if (!url || isHomepage(url)) return [];
+    if (!url || isNonArticle(url)) return [];
     const host = hostOf(url);
     if (BLOCKED_DOMAINS.some(domain => matchesHost(host, domain)) || /zhanhome|wogoo|ttmblog/.test(host)) return [];
-    const site = plain(doc.site || '') || MEDIA[DOMAINS.find(domain => matchesHost(host, domain))] || host.split('.')[0];
+    const suppliedSite = plain(doc.site || '');
+    const site = mediaName(host, suppliedSite);
     const rawTitle = plain(doc.title);
-    if (JUNK.test(rawTitle) || JUNK.test(site)) return [];
+    if (JUNK.test(rawTitle) || JUNK.test(suppliedSite) || JUNK.test(site)) return [];
     const suffix = rawTitle.endsWith(site) ? rawTitle.slice(0, -site.length).match(/^(.*?)\s*[-–—_|·]\s*$/) : null;
     const cleanTitle = suffix?.[1] || rawTitle;
     const normalized = normalize(cleanTitle);
@@ -126,7 +139,7 @@ function rankCandidates(title, docs, provider) {
     if (provider === 'wsa') {
       let base = target.length >= 8 && snippet.includes(target) ? Math.max(sim, 0.86) : sim;
       if (base < 0.6 && words.length) base = Math.max(base, 0.5 * words.filter(word => normalized.includes(word)).length / words.length);
-      rank = base - (/股吧|财富号|今日头条/.test(site) || matchesHost(host, 'toutiao.com') ? 0.15 : 0);
+      rank = base - (/股吧|财富号|今日头条/.test(site) || matchesHost(host, 'caifuhao.eastmoney.com') ? 0.15 : 0);
       if (rank < 0.30) return [];
     } else {
       const has = term => normalized.includes(term) || snippet.includes(term);
