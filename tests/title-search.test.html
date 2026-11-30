@@ -110,12 +110,13 @@
     const reopened = frame.contentWindow;
     const reopenedInput = id => reopened.document.getElementById(id);
     const batches = [];
+    let bothUnavailable = false;
     reopened.fetch = async (_path, options) => {
       const body = JSON.parse(options.body);
       if (body.action === 'quota') return reopened.Response.json({ remaining: 200, limit: 200 });
       batches.push(body);
       return reopened.Response.json({ remaining: 200 - batches.flatMap(batch => batch.titles).length, limit: 200,
-        results: body.titles.map(title => ({ title, sources: [], warnings: { t: 'quota', y: 'rate_limit' } })) });
+        results: body.titles.map(title => ({ title, sources: [], warnings: { t: 'quota', y: bothUnavailable ? 'auth' : 'rate_limit' } })) });
     };
     reopenedInput('access-code').value = 'fixture-access';
     ['y-id', 'y-key', 't-key'].forEach((id, i) => { reopenedInput(id).value = keys[i]; });
@@ -124,7 +125,15 @@
     await waitFor(() => !reopenedInput('results').hidden, 'All batches should appear in one report');
     assert(batches.map(batch => batch.titles.length).join(',') === '4,1' &&
       JSON.stringify(batches[1].unavailable) === '{"t":"quota"}', 'Only unavailable providers are skipped in later batches');
-    result.textContent = 'PASS: standalone title search imports a CSV column, sends a search batch, reads weekly quota from the server, and exports one HTML report without interface details or keys';
+    batches.length = 0;
+    bothUnavailable = true;
+    reopenedInput('start-search').click();
+    await waitFor(() => reopenedInput('search-status').textContent.includes('两个接口均不可用'), 'Both unavailable providers should stop the run');
+    assert(batches.length === 1 && batches[0].titles.length === 4, 'Later titles must not be submitted');
+    assert(reopenedInput('weekly-quota').textContent.includes('196 / 200'), 'Unsubmitted titles must not use quota');
+    assert(reopenedInput('result-summary').textContent.includes('4 个标题') &&
+      reopenedInput('result-warning').textContent.includes('部分标题未处理'), 'Keep the partial report and identify it as incomplete');
+    result.textContent = 'PASS: title search imports CSV, reads server quota, stops submitting batches when both interfaces are unavailable, and exports HTML without interface details or keys';
   } catch (error) {
     result.textContent = 'FAIL: ' + error.message;
   }

@@ -310,6 +310,11 @@ async function startSearch(event) {
         }
       }
       progress.value = results.length;
+      if (results.length < queries.length && unavailable.y && unavailable.t) {
+        showReport(results, true);
+        notice(searchStatus, '两个接口均不可用，已停止检索；未提交的标题不扣额度。', true);
+        return;
+      }
       notice(searchStatus, '正在检索 · ' + results.length + ' / ' + queries.length + ' 条');
     }
     showReport(results);
