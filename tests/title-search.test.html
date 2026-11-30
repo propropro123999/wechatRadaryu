@@ -22,6 +22,9 @@
     const w = frame.contentWindow;
     const d = w.document;
     const $ = id => d.getElementById(id);
+    const intro = /一批标题|两轮检索|捡回各家报道/;
+    assert($('page-title').textContent === '标题全网检索' && !intro.test(d.body.innerText), 'Page heading must not include promotional copy');
+    assert(d.querySelector('.ts-label').textContent.trim() === '临时工具', 'Header must label the page as a temporary tool');
     const providerNames = /元宝|腾讯云|WSA|SearchPro|Tavily|SecretId|SecretKey/i;
     assert(!providerNames.test(d.body.innerText) && ![...d.querySelectorAll('[placeholder]')].some(input => providerNames.test(input.placeholder)), 'Page labels and placeholders must not name providers');
     assert(d.body.innerText.includes('Y接口 ID') && d.body.innerText.includes('T接口 Key'), 'Page must use neutral interface labels');
@@ -89,6 +92,7 @@
     w.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
     $('download-report').click();
     const html = await blob.text();
+    assert(!intro.test(html), 'The report must not include the intro copy');
     assert(filename.endsWith('.html') && html.includes(a) && html.includes(b), 'Download one HTML report for all titles');
     assert(html.includes('data-table="compact"') && html.includes('data-table="long"') && keys.every(key => !html.includes(key)), 'Report contains both views but no keys');
 
