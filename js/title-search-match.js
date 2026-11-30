@@ -23,7 +23,7 @@ const MEDIA = {
 const DOMAINS = Object.keys(MEDIA).sort((a, b) => b.length - a.length);
 const BLOCKED_DOMAINS = ['icviews.cn', 'baike.baidu.com', 'zhidao.baidu.com', 'wenku.baidu.com', 'so.html5.qq.com', 'tavily.com', 'wsa.tencentcloudapi.com', 'guba.eastmoney.com'];
 const JUNK = /^(?:首页|公司新闻|新闻资讯|关于我们)(?:\s*[-–—_|：:]|$)|价格报价行情|京东|天猫|百度百科|校招面经|真题解析|早鸟票|展览会_|英为财情|提供者\s*Investing\.com|胡润百富|QQ浏览器|^股吧$/i;
-const LISTING_PATH = /\/(?:usercenter|users?|profiles?|authors?|channels?|categor(?:y|ies)|columns?|tags?|topics?)(?:\/[^/]+)?\/?$/i;
+const LISTING_PATH = /^\/(?:usercenter|users?|profiles?|authors?|channels?|categor(?:y|ies)|columns?|tags?|topics?)(?:\/[^/]+)?\/?$/i;
 const STOP = new Set(['什么', '如何', '怎么', '这个', '那个', '我们', '你们', '为何', '哪些', '一个', '以及', '可以', '不是', '已经']);
 const matchesHost = (host, domain) => host === domain || host.endsWith('.' + domain);
 const hostOf = url => url.hostname.replace(/^(?:(?:www|m)\.)+/, '');

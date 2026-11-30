@@ -271,6 +271,9 @@ const nonArticles = [
   doc('https://example.com/category?name=chips', reportedTitle)
 ];
 assert.deepEqual(matchSources(reportedTitle, nonArticles, nonArticles), []);
+const articleWithListingSlug = doc('https://example.com/p/channels', reportedTitle);
+assert.deepEqual(matchSources(reportedTitle, [articleWithListingSlug], [articleWithListingSlug]).map(hit => hit.url),
+  [articleWithListingSlug.url], 'A listing keyword in an article slug is not a listing route');
 const rewrittenArticle = doc('https://example.com/article/1', '半导体产业纵横', '', reportedTitle);
 assert.deepEqual(matchSources(reportedTitle, [], [rewrittenArticle]).map(hit => hit.url), [rewrittenArticle.url],
   'The original title in a snippet should still match a rewritten article');
