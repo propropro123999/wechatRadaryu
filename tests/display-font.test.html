@@ -23,7 +23,7 @@
       const d = w.document;
       await d.fonts.ready;
       const display = d.querySelector(path === 'index.html' ? '.workspace-brand > span:last-child' :
-        path === 'title-search.html' ? '.ts-kicker' : '.tool-intro h1');
+        path === 'title-search.html' ? '.ts-step' : '.tool-intro h1');
       assert(display && usesAllo(display), path + ': display text opts into Allo (actual: ' + (display ? w.getComputedStyle(display).fontFamily : 'missing heading') + ')');
       assert([...d.fonts].some(font => font.family.includes('Allo') && font.status === 'loaded'), path + ': self-hosted font loaded');
       assert(!usesAllo(d.body), path + ': body keeps system font');
