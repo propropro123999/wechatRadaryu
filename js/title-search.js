@@ -1,11 +1,12 @@
-import { LIMIT, MAX_TITLE_LENGTH, PROVIDERS, parseTitles, runSearch } from './title-search-run.js';
+import { BATCH_SIZE, LIMIT, MAX_TITLE_LENGTH, UNAVAILABLE, parseTitles } from './title-search-input.js';
 
 const $ = id => document.getElementById(id);
 const titles = $('titles');
 const sheet = $('sheet');
 const column = $('column');
 const skipHeader = $('skip-header');
-const keyInputs = ['secret-id', 'secret-key', 'tavily-key'].map($);
+const accessInput = $('access-code');
+const keyInputs = ['y-id', 'y-key', 't-key'].map($);
 const importStatus = $('import-status');
 const searchStatus = $('search-status');
 const tables = $('report-tables');
@@ -13,6 +14,13 @@ const viewButtons = [...document.querySelectorAll('[data-view]')];
 const ROW_LIMIT = 2000;
 const COLUMN_LIMIT = 256;
 const HEADER = /^(?:文章标题|内容标题|新闻标题|稿件标题|标题|标题名称|title|headline|article\s*title)$/i;
+const PROVIDERS = { y: 'Y接口', t: 'T接口' };
+const ACCESS_ERROR = {
+  access_denied: '访问口令不正确，请核对后重试。',
+  access_unconfigured: '尚未配置访问口令，请联系工具管理员。',
+  quota_unavailable: '本周额度服务不可用，请联系工具管理员或稍后再试。',
+  input: '提交内容或接口密钥格式不正确。'
+};
 const ERROR_TEXT = {
   auth: '鉴权失败，请检查秘钥和接口权限',
   quota: '接口额度不足，请检查账户额度',
@@ -38,6 +46,43 @@ function notice(node, text = '', isError = false) {
 function updateCount() {
   const count = parseTitles(titles.value).length;
   notice($('title-count'), count + ' / ' + LIMIT + ' 条', count > LIMIT);
+}
+
+function updateQuota({ remaining, limit } = {}) {
+  notice($('weekly-quota'), Number.isSafeInteger(remaining) ?
+    '本周剩余 ' + remaining + ' / ' + limit + ' 条' : '输入访问口令后可查看本周额度。', remaining === 0);
+}
+
+async function requestSearch(action, accessCode, payload) {
+  const response = await fetch('/api/title-search', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, accessCode, ...payload })
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(), data);
+  return data;
+}
+
+function readAccessCode() {
+  const code = accessInput.value.trim();
+  if (code) return code;
+  notice(searchStatus, '请填写访问口令。', true);
+  accessInput.focus();
+}
+
+async function checkQuota() {
+  const code = readAccessCode();
+  if (!code) return;
+  const button = $('check-quota');
+  button.disabled = true;
+  try {
+    const quota = await requestSearch('quota', code);
+    if (code === accessInput.value.trim()) updateQuota(quota);
+  } catch (error) {
+    if (code === accessInput.value.trim()) notice($('weekly-quota'), ACCESS_ERROR[error.error] || '暂时无法查询本周额度。', true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function cellText(value) {
@@ -154,14 +199,14 @@ function buildTable(results, view) {
       } else {
         cell.append(element('p', warning ? '没有可显示的来源' : '未找到相关来源', 'ts-table-note'));
       }
-      if (warning) cell.append(element('p', warning, 'ts-table-note'));
+      if (warning) cell.append(element('p', warning, 'ts-table-note ts-provider-warning'));
     } else {
       for (const [index, source] of result.sources.entries()) {
         const row = body.insertRow();
         addTitle(row);
         const cell = row.insertCell();
         cell.append(sourceLink(source));
-        if (index === 0 && warning) cell.append(element('p', warning, 'ts-table-note'));
+        if (index === 0 && warning) cell.append(element('p', warning, 'ts-table-note ts-provider-warning'));
         row.insertCell().append(sourceLink(source, '打开 ↗'));
       }
     }
@@ -174,12 +219,13 @@ function setView(view) {
   for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
 }
 
-function showReport(results) {
+function showReport(results, incomplete = false) {
   $('result-summary').textContent = results.length + ' 个标题 · ' + results.reduce((count, row) => count + row.sources.length, 0) + ' 条匹配来源';
   const warnings = results.filter(row => Object.keys(row.warnings).length).length;
   const warning = $('result-warning');
-  warning.hidden = !warnings;
-  notice(warning, warnings ? warnings + ' 个标题的检索不完整，原因列在对应标题旁。' : '', Boolean(warnings));
+  warning.hidden = !warnings && !incomplete;
+  notice(warning, [incomplete ? '部分标题未处理，报告仅包含已处理的标题。' : '',
+    warnings ? warnings + ' 个标题的检索不完整，原因列在对应标题旁。' : ''].filter(Boolean).join(' '), !warning.hidden);
   tables.replaceChildren(buildTable(results, 'compact'), buildTable(results, 'long'));
   setView('compact');
   $('results').hidden = false;
@@ -187,6 +233,8 @@ function showReport(results) {
 
 function downloadReport() {
   const exported = tables.cloneNode(true);
+  exported.querySelectorAll('.ts-provider-warning').forEach(node => node.remove());
+  const warning = $('result-warning').hidden ? '' : '<p class="ts-table-note">部分检索未完成。</p>';
   const toggles = document.querySelector('.ts-views').cloneNode(true);
   toggles.children[0].setAttribute('aria-pressed', 'true');
   toggles.children[1].setAttribute('aria-pressed', 'false');
@@ -206,7 +254,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{padding:8px;t
 thead{background:#f5f2fa}th:first-child{width:34%}th:nth-child(3){width:85px}a{color:#5033ad}ul{margin:0;padding:0;list-style:none}
 @media(max-width:460px){table{font-size:13px}th,td{padding:6px 4px}th:nth-child(3){width:45px}}
 </style></head><body><main><header><p>Luyu的工具箱</p><h1>标题检索结果</h1><p>${$('result-summary').textContent}</p></header>
-${$('result-warning').outerHTML}${toggles.outerHTML}${exported.outerHTML}</main>
+${warning}${toggles.outerHTML}${exported.outerHTML}</main>
 <script>document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{
 document.querySelectorAll('[data-table]').forEach(table=>table.hidden=table.dataset.table!==button.dataset.view);
 document.querySelectorAll('[data-view]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));
@@ -221,13 +269,15 @@ document.querySelectorAll('[data-view]').forEach(tab=>tab.setAttribute('aria-pre
 
 async function startSearch(event) {
   event.preventDefault();
-  if (running || loadingFile) return;
+  if (running || loadingFile || $('check-quota').disabled) return;
   const queries = parseTitles(titles.value);
   if (!queries.length || queries.length > LIMIT || queries.some(title => title.length > MAX_TITLE_LENGTH)) {
     notice(searchStatus, '请准备 1–' + LIMIT + ' 条标题，每条最多 ' + MAX_TITLE_LENGTH + ' 字符。', true);
     titles.focus();
     return;
   }
+  const accessCode = readAccessCode();
+  if (!accessCode) return;
   const keys = keyInputs.map(input => input.value.trim());
   const invalid = keys.findIndex(value => !/^[\w-]{1,256}$/.test(value));
   if (invalid >= 0) {
@@ -235,24 +285,44 @@ async function startSearch(event) {
     keyInputs[invalid].focus();
     return;
   }
-  const credentials = { wsa: { secretId: keys[0], secretKey: keys[1] }, tavily: { apiKey: keys[2] } };
+  const credentials = { y: { id: keys[0], key: keys[1] }, t: { key: keys[2] } };
   running = true;
-  $('results').hidden = true;
   $('title-fields').disabled = $('key-fields').disabled = $('start-search').disabled = true;
   const progress = $('search-progress');
-  progress.max = queries.length;
-  progress.value = 0;
-  progress.hidden = false;
-  notice(searchStatus, '开始分批检索 · 0 / ' + queries.length + ' 条');
+  const results = [];
+  const unavailable = {};
   try {
-    const report = await runSearch(queries, credentials, count => {
-      progress.value = count;
-      notice(searchStatus, '正在检索 · ' + count + ' / ' + queries.length + ' 条');
-    });
-    showReport(report);
+    const quota = await requestSearch('quota', accessCode);
+    updateQuota(quota);
+    if (queries.length > quota.remaining) throw { ...quota, error: 'weekly_quota' };
+    $('results').hidden = true;
+    progress.max = queries.length;
+    progress.value = 0;
+    progress.hidden = false;
+    notice(searchStatus, '开始分批检索 · 0 / ' + queries.length + ' 条');
+    for (let offset = 0; offset < queries.length; offset += BATCH_SIZE) {
+      const batch = await requestSearch('search', accessCode, { titles: queries.slice(offset, offset + BATCH_SIZE), credentials, unavailable });
+      updateQuota(batch);
+      results.push(...batch.results);
+      for (const { warnings } of batch.results) {
+        for (const provider of Object.keys(PROVIDERS)) {
+          if (UNAVAILABLE.has(warnings[provider])) unavailable[provider] = warnings[provider];
+        }
+      }
+      progress.value = results.length;
+      notice(searchStatus, '正在检索 · ' + results.length + ' / ' + queries.length + ' 条');
+    }
+    showReport(results);
     notice(searchStatus, '检索结束，报告就在下方。');
-  } catch {
-    notice(searchStatus, '检索未能完成，请稍后重试。', true);
+  } catch (error) {
+    if (error.error === 'weekly_quota') {
+      updateQuota(error);
+      notice(searchStatus, error.remaining ? '本周只剩 ' + error.remaining + ' 条额度，请减少标题后再提交。' :
+        '本周额度已用完，下周一 00:00（北京时间）恢复。', true);
+    } else {
+      notice(searchStatus, ACCESS_ERROR[error.error] || '检索未能完成，请稍后重试。', true);
+    }
+    if (results.length) showReport(results, true);
   } finally {
     progress.hidden = true;
     running = false;
@@ -269,14 +339,20 @@ $('workbook-file').addEventListener('change', event => {
 });
 sheet.addEventListener('change', selectSheet);
 $('add-column').addEventListener('click', addColumn);
-const clearKeys = () => { for (const input of keyInputs) input.value = ''; };
+const clearKeys = () => {
+  for (const input of [accessInput, ...keyInputs]) input.value = '';
+  updateQuota();
+};
 $('clear-keys').addEventListener('click', () => {
   clearKeys();
-  notice(searchStatus, '已清空秘钥。');
-  keyInputs[0].focus();
+  notice(searchStatus, '已清空访问口令和密钥。');
+  accessInput.focus();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) clearKeys(); });
+accessInput.addEventListener('input', () => updateQuota());
+$('check-quota').addEventListener('click', checkQuota);
 $('search-form').addEventListener('submit', startSearch);
 viewButtons.forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
 $('download-report').addEventListener('click', downloadReport);
 updateCount();
+updateQuota();

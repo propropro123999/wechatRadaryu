@@ -4,7 +4,7 @@
 
 ## 工具
 
-所有工具均公开访问，无需登录、授权码或环境变量。
+工具箱首页和原有工具需要站长访问口令；标题检索页面和 Bxooo 浏览器扩展的隐私声明可直接分享。
 
 | 页面 | tool id |
 | --- | --- |
@@ -25,11 +25,12 @@
 ## 纯 Vercel 部署
 
 1. 导入仓库，Framework Preset 选 Other，项目根目录为仓库根目录。
-2. 无需配置环境变量。保留 `vercel.json` 中的无操作构建、`.` 输出目录及 clean URLs。
+2. 保留 `vercel.json` 中的无操作构建、`.` 输出目录及 clean URLs。在目标 Vercel 环境（如 Preview 或 Production）配置下列变量，再部署对应环境。
 3. 使用 Node.js 24；`.python-version` 固定 Python 3.12，`requirements.txt` 仅安装 pyorc（二进制 wheel）。
-4. 部署后直接访问工具页面，无需登录。
+4. `TOOLBOX_ACCESS_CODE` 为站长专用访问口令，建议使用随机长口令（最长 256 字符），不要与标题检索口令相同。未配置时，工具箱仍保持锁定。
+5. `TOOLBOX_COOKIE_SECRET` 为可选的独立 Cookie 签名密钥，建议另设一个随机长密钥；不设置时使用站长口令签名。登录后此浏览器会保存 30 天的签名 Cookie，不含明文口令；更换口令或签名密钥会使旧 Cookie 失效。
 
-`/api/fetch-article` 和 `/api/upload-image` 仅允许同源请求（`upload-image` 限制图片白名单与 4 MB 上限，并转发到 Catbox）；`/api/parse-orc` 公开访问；图片代理允许外部编辑器跨源加载复制的文章图片，拒绝私有地址、重定向和 `image/svg+xml`，限制 4 MB / 10 秒（对齐 Vercel Serverless 4.5 MB 响应上限），并启用 CDN `s-maxage` 缓存以节省函数调用额度。
+只有 `/title-search` 与 `/bxooo-privacy`（含 `.html`）、它们所需的静态资源，以及 `/api/title-search` 不受站长口令限制。标题检索 API 仍检查独立的检索口令和额度。原有 API 也受站长口令限制；因此无登录 Cookie 的外部编辑器不能重新加载受保护的图片代理链接。
 
 ## 本地开发
 
@@ -40,13 +41,21 @@ npx vercel link
 npx vercel dev
 ```
 
-无需环境变量。静态 HTTP 服务可预览页面，但 API 功能需通过 `vercel dev` 运行。
+静态 HTTP 服务仅预览页面，不模拟口令校验或 API；完整功能需使用 Vercel 运行，并配置相应环境变量。
 
 ## 标题全网检索
 
-可从工具箱打开，也可直接分享 `/title-search`。逐行粘贴标题，或导入 XLSX / XLS / CSV 后选工作表和标题列；一次最多检索 50 个标题。填写腾讯云 WSA（元宝搜索 SearchPro）的 SecretId / SecretKey 和 Tavily API Key 后即可开始。
+可从工具箱打开，也可直接分享 `/title-search`。逐行粘贴标题，或导入 XLSX / XLS / CSV 后选工作表和标题列；一次最多检索 50 个标题。填写管理员发放的访问口令和 Y／T 接口的授权信息后即可开始。
 
-浏览器分批调用同源 `/api/title-search`，仅上传搜索词和当前接口所需的密钥，不保存密钥或上传原始表格。元宝低置信度时补搜，Tavily 补充匹配来源；报告按标题过滤、去重并最多列出 10 条。下载的是一份离线 HTML，内含紧凑表和长表；链接能点击跳转，不代表已做实时可达性核验。
+每个访问口令默认每周最多提交 200 个标题，按服务器接收的去空行、去重后的标题数扣减，周一 00:00（北京时间）重置。相同访问口令在不同设备上共享额度。
+
+启用标题检索另需配置以下 Vercel 环境变量：
+
+- `TITLE_SEARCH_ACCESS_CODES`：逗号分隔的访问口令列表，建议使用随机的长口令；可用 `口令:额度` 覆盖该口令的周额度。请勿放入搜索接口密钥。
+- `TITLE_SEARCH_WEEKLY_LIMIT`：可选，所有未单独指定额度的口令每周上限（默认 200）。
+- `KV_REST_API_URL` 和 `KV_REST_API_TOKEN`（或者 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN`）：关联的 Upstash Redis REST 地址和有写权限的令牌。缺少口令或 Redis 配置时，本工具不执行检索。
+
+浏览器分批发送访问口令、标题与所需的密钥；Redis 只记录访问口令的哈希、周次和计数，不保存明文口令、搜索接口密钥或原始表格。报告按标题过滤、去重并最多列出 10 条。下载的是一份离线 HTML，内含紧凑表和长表，不含接口信息或错误明细。链接能点击跳转，不代表已做实时可达性核验。
 
 ## ORC 解析
 
@@ -78,6 +87,7 @@ Word 图片上传仍使用 Catbox，仅在明确点击后上传图片。逐项�
 
 ```sh
 node tests/api.test.js
+node tests/middleware.test.js
 node tests/orc-fallback.test.js
 node tests/workspace.test.js
 node tests/toolbox.test.js
@@ -86,7 +96,7 @@ python3 -m venv .venv
 .venv/bin/python tests/orc_smoke.py
 ```
 
-无需额外测试包，Node.js 24 + Chrome 可运行全部浏览器回归（先在另一终端运行 `python3 -m http.server 3000 --bind 127.0.0.1`）：
+Node.js 24 + Chrome 可运行全部浏览器回归（先在另一终端运行 `python3 -m http.server 3000 --bind 127.0.0.1`）：
 
 ```sh
 node tests/run-browser-tests.js

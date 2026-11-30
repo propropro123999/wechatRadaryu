@@ -61,25 +61,34 @@
             <span class="ts-step">02</span>
             <div><h2 id="keys-heading">配置搜索接口</h2><p>用你自己的秘钥，两项都要填。</p></div>
           </div>
+          <div class="ts-provider ts-access">
+            <label>访问口令<input type="password" id="access-code" placeholder="输入管理员提供的访问口令" maxlength="256" spellcheck="false" autocomplete="off"></label>
+            <button type="button" class="ts-button" id="check-quota">查看额度</button>
+          </div>
           <div class="ts-provider">
-            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="globe"></span><div><h3>元宝搜索</h3><p>腾讯云 WSA · SearchPro（标准版 / 旗舰版）</p></div></div>
+            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="globe"></span><div><h3>Y接口</h3><p>第一轮检索，匹配原标题</p></div></div>
             <div class="ts-key-grid">
-              <label>SecretId<input type="password" id="secret-id" placeholder="输入 SecretId" maxlength="256" spellcheck="false" autocomplete="off"></label>
-              <label>SecretKey<input type="password" id="secret-key" placeholder="输入 SecretKey" maxlength="256" spellcheck="false" autocomplete="off"></label>
+              <label>Y接口 ID<input type="password" id="y-id" placeholder="输入 ID" maxlength="256" spellcheck="false" autocomplete="off"></label>
+              <label>Y接口 Key<input type="password" id="y-key" placeholder="输入 Key" maxlength="256" spellcheck="false" autocomplete="off"></label>
             </div>
           </div>
           <div class="ts-provider">
-            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="layers"></span><div><h3>Tavily</h3><p>补充更多匹配来源</p></div></div>
-            <label>API Key<input type="password" id="tavily-key" placeholder="输入 Tavily API Key" maxlength="256" spellcheck="false" autocomplete="off"></label>
+            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="layers"></span><div><h3>T接口</h3><p>补充更多匹配来源</p></div></div>
+            <label>T接口 Key<input type="password" id="t-key" placeholder="输入 Key" maxlength="256" spellcheck="false" autocomplete="off"></label>
           </div>
           <div class="ts-privacy">
-            <p><span data-icon="shield"></span>秘钥不保存，刷新页面需重填。表格在本地读取，检索时只发送标题和对应的秘钥。</p>
-            <button class="ts-text-button" id="clear-keys" type="button">清空秘钥</button>
+            <p><span data-icon="shield"></span>口令和密钥不会保存到浏览器，刷新后需重填。表格在本地读取。</p>
+            <button class="ts-text-button" id="clear-keys" type="button">清空口令和密钥</button>
           </div>
         </fieldset>
       </div>
       <div class="ts-action">
-        <div><strong>标题交给我们，链接留给你。</strong><p>每批 4 条，低置信度会补搜；调用可能消耗接口额度。</p></div>
+        <div>
+          <strong>标题交给我们，链接留给你。</strong>
+          <p>每批 4 条，低置信度会补搜；调用可能消耗接口额度。</p>
+          <p class="ts-quota" id="weekly-quota" role="status">输入访问口令后可查看本周额度。</p>
+          <p>按访问口令计量，周一 00:00（北京时间）重置。</p>
+        </div>
         <button class="ts-button ts-primary" id="start-search" type="submit"><span data-icon="search"></span>开始检索</button>
       </div>
       <p id="search-status" class="ts-message ts-search-status" role="status"></p>

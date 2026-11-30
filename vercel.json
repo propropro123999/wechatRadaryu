@@ -2,7 +2,9 @@
   "cleanUrls": true,
   "buildCommand": "echo 'No build required'",
   "outputDirectory": ".",
+  "proxy": { "entrypoint": "middleware.js" },
   "functions": {
+    "api/title-search.js": { "maxDuration": 60 },
     "api/fetch-article.js": { "maxDuration": 20 },
     "api/proxy-image.js": { "maxDuration": 15 },
     "api/upload-image.js": { "maxDuration": 30 },

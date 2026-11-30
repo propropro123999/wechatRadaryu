@@ -22,6 +22,10 @@
     const w = frame.contentWindow;
     const d = w.document;
     const $ = id => d.getElementById(id);
+    const providerNames = /元宝|腾讯云|WSA|SearchPro|Tavily|SecretId|SecretKey/i;
+    assert(!providerNames.test(d.body.innerText) && ![...d.querySelectorAll('[placeholder]')].some(input => providerNames.test(input.placeholder)), 'Page labels and placeholders must not name providers');
+    assert(d.body.innerText.includes('Y接口 ID') && d.body.innerText.includes('T接口 Key'), 'Page must use neutral interface labels');
+    assert($('weekly-quota').textContent.includes('输入访问口令'), 'Quota should not be guessed before the server responds');
     const a = '固态硬盘为什么越做越小？', b = '城市里的自动驾驶走到哪一步了？';
     $('titles').value = a + '\n' + a;
     $('titles').dispatchEvent(new w.Event('input'));
@@ -36,25 +40,38 @@
     assert(!d.querySelector('nav, a[href="index.html"]'), 'Standalone page must not link back to toolbox');
 
     const calls = [];
+    let partial = false, remaining = 200;
     w.fetch = async (path, options) => {
       const body = JSON.parse(options.body);
       calls.push(body);
       assert(path === '/api/title-search', 'Expected same-origin search endpoint');
-      return new w.Response(JSON.stringify({ results: [{
-        url: (body.provider === 'wsa' ? 'https://www.ithome.com/' : 'https://m.ithome.com/') + (body.query === a ? 'one' : 'two'),
-        title: body.query, snippet: '', site: '', score: 0.9
-      }] }), { headers: { 'Content-Type': 'application/json' } });
+      assert(body.accessCode === 'fixture-access', 'Each request should carry the title-search access code');
+      if (body.action === 'quota') {
+        assert(!body.credentials && !body.titles, 'Quota should not receive keys or titles');
+        return w.Response.json({ remaining, limit: 200 });
+      }
+      assert(body.action === 'search' && body.titles.length <= 4, 'Search requests should be batched');
+      remaining -= body.titles.length;
+      return w.Response.json({ remaining, limit: 200, results: body.titles.map((title, i) => ({
+        title, sources: [{ url: 'https://www.ithome.com/' + (i + 1), title, site: 'IT之家' }],
+        warnings: partial ? { t: 'quota' } : {}
+      })) });
     };
     $('start-search').click();
     assert($('search-status').textContent.includes('请填写'), 'Missing credentials should prevent searching');
+    assert(calls.length === 0, 'Invalid submissions should not use quota');
     const keys = ['fake-id', 'fake-key', 'fake-tavily'];
-    ['secret-id', 'secret-key', 'tavily-key'].forEach((id, i) => { $(id).value = keys[i]; });
+    $('access-code').value = 'fixture-access';
+    $('check-quota').click();
+    await waitFor(() => $('weekly-quota').textContent.includes('200 / 200'), 'Quota should be loaded from the server');
+    ['y-id', 'y-key', 't-key'].forEach((id, i) => { $(id).value = keys[i]; });
     $('start-search').click();
     await waitFor(() => !$('results').hidden, 'Results were not displayed');
-    assert(calls.length === 4, 'Each title should query both providers');
-    assert(calls.every(call => call.provider === 'wsa' ? call.credentials.secretId === keys[0] && !call.credentials.apiKey :
-      call.credentials.apiKey === keys[2] && !call.credentials.secretId && !call.credentials.secretKey), 'Each provider should receive only its own keys');
-    assert(d.querySelectorAll('[data-table="compact"] tbody a[target="_blank"]').length === 2, 'Normalized duplicate results should be excluded');
+    assert(calls.length === 3 && calls[2].action === 'search', 'Submit one search batch with both titles after checking quota');
+    assert($('weekly-quota').textContent.includes('198 / 200'), 'Only submitted unique titles should use quota');
+    assert(JSON.stringify(calls[2].credentials) === JSON.stringify({ y: { id: keys[0], key: keys[1] }, t: { key: keys[2] } }),
+      'Both sets of keys go only in the search body');
+    assert(d.querySelectorAll('[data-table="compact"] tbody a[target="_blank"]').length === 2, 'Display the matched sources from the server');
     d.querySelector('[data-view="long"]').click();
     assert(!d.querySelector('[data-table="long"]').hidden && d.querySelector('[data-table="compact"]').hidden, 'Switching results view should hide the other table');
 
@@ -66,9 +83,48 @@
     const html = await blob.text();
     assert(filename.endsWith('.html') && html.includes(a) && html.includes(b), 'Download one HTML report for all titles');
     assert(html.includes('data-table="compact"') && html.includes('data-table="long"') && keys.every(key => !html.includes(key)), 'Report contains both views but no keys');
+
+    remaining = 1;
+    $('start-search').click();
+    await waitFor(() => $('search-status').textContent.includes('本周只剩 1 条'), 'Over-quota submission should be explained');
+    assert(calls.length === 4 && calls[3].action === 'quota' && $('weekly-quota').textContent.includes('1 / 200'), 'Over-quota submission must not search or consume quota');
+    partial = true;
+    $('titles').value = b;
+    $('start-search').click();
+    await waitFor(() => [...d.querySelectorAll('.ts-provider-warning')].some(node => node.textContent.includes('T接口')), 'Partial results should use the neutral alias in page warnings');
+    assert(!providerNames.test(d.body.innerText), 'Search warnings must not expose provider names');
+    $('download-report').click();
+    const partialHtml = await blob.text();
+    assert(partialHtml.includes('部分检索未完成') && !/Y接口|T接口|接口额度|ts-provider-warning|\/api\/title-search/.test(partialHtml) &&
+      !providerNames.test(partialHtml) && [...keys, 'fixture-access'].every(key => !partialHtml.includes(key)), 'Partial report should show only a neutral notice, without aliases, errors, endpoints, or keys');
+    assert(calls.length === 6 && $('weekly-quota').textContent.includes('0 / 200'), 'Accepted title should use the last slot even when one interface fails');
+    $('start-search').click();
+    await waitFor(() => $('search-status').textContent.includes('本周额度已用完'), 'Exhausted quota should be explained');
+    assert(calls.length === 7 && calls[6].action === 'quota', 'Exhausted quota must not make search requests');
     $('clear-keys').click();
     assert([...d.querySelectorAll('input[type="password"]')].every(input => !input.value), 'Clear keys should empty the credentials');
-    result.textContent = 'PASS: standalone title search imports a CSV column, queries both providers, de-duplicates sources, and exports a single HTML report without keys';
+    const reloaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    w.location.reload();
+    await reloaded;
+    assert(frame.contentDocument.getElementById('weekly-quota').textContent.includes('输入访问口令'), 'Reload should not restore a local quota or access code');
+    const reopened = frame.contentWindow;
+    const reopenedInput = id => reopened.document.getElementById(id);
+    const batches = [];
+    reopened.fetch = async (_path, options) => {
+      const body = JSON.parse(options.body);
+      if (body.action === 'quota') return reopened.Response.json({ remaining: 200, limit: 200 });
+      batches.push(body);
+      return reopened.Response.json({ remaining: 200 - batches.flatMap(batch => batch.titles).length, limit: 200,
+        results: body.titles.map(title => ({ title, sources: [], warnings: { t: 'quota', y: 'rate_limit' } })) });
+    };
+    reopenedInput('access-code').value = 'fixture-access';
+    ['y-id', 'y-key', 't-key'].forEach((id, i) => { reopenedInput(id).value = keys[i]; });
+    reopenedInput('titles').value = '第一条\n第二条\n第三条\n第四条\n第五条';
+    reopenedInput('start-search').click();
+    await waitFor(() => !reopenedInput('results').hidden, 'All batches should appear in one report');
+    assert(batches.map(batch => batch.titles.length).join(',') === '4,1' &&
+      JSON.stringify(batches[1].unavailable) === '{"t":"quota"}', 'Only unavailable providers are skipped in later batches');
+    result.textContent = 'PASS: standalone title search imports a CSV column, sends a search batch, reads weekly quota from the server, and exports one HTML report without interface details or keys';
   } catch (error) {
     result.textContent = 'FAIL: ' + error.message;
   }

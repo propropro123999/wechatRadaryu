@@ -1,30 +1,9 @@
 import { matchSources, queryVariants, wsaConfidence } from './title-search-match.js';
+import { BATCH_SIZE, UNAVAILABLE } from './title-search-input.js';
 
-export const LIMIT = 50;
-export const MAX_TITLE_LENGTH = 300;
-export const PROVIDERS = { wsa: '元宝搜索', tavily: 'Tavily' };
-const UNAVAILABLE = new Set(['auth', 'quota', 'input']);
 const sleep = delay => new Promise(resolve => setTimeout(resolve, delay));
 
-export function parseTitles(text) {
-  return [...new Set(text.split(/\r\n|\r|\n/).map(title => title.trim()).filter(Boolean))];
-}
-
-async function searchProvider(provider, query, credentials) {
-  try {
-    const response = await fetch('/api/title-search', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, query, credentials })
-    });
-    const data = await response.json();
-    if (response.ok && Array.isArray(data.results)) return { results: data.results };
-    return { error: ['auth', 'quota', 'rate_limit', 'input', 'timeout'].includes(data.error) ? data.error : 'upstream' };
-  } catch {
-    return { error: 'upstream' };
-  }
-}
-
-export async function runSearch(titles, credentials, onProgress, search = searchProvider, wait = sleep) {
+export async function runSearch(titles, credentials, onProgress, search, wait = sleep) {
   const unavailable = new Map();
   const report = [];
   let completed = 0;
@@ -39,8 +18,8 @@ export async function runSearch(titles, credentials, onProgress, search = search
     }
     return response;
   }
-  for (let offset = 0; offset < titles.length; offset += 4) {
-    const batch = await Promise.all(titles.slice(offset, offset + 4).map(async title => {
+  for (let offset = 0; offset < titles.length; offset += BATCH_SIZE) {
+    const batch = await Promise.all(titles.slice(offset, offset + BATCH_SIZE).map(async title => {
       const warnings = {};
       const first = await query('wsa', title);
       const wsa = first.results || [];

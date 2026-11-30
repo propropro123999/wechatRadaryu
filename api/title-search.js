@@ -1,4 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { authorizeAccess, reserveQuota } from '../lib/title-search-quota.js';
+import { BATCH_SIZE, MAX_TITLE_LENGTH, UNAVAILABLE } from '../js/title-search-input.js';
+import { runSearch } from '../js/title-search-run.js';
 
 const WSA_HOST = 'wsa.tencentcloudapi.com';
 const CONTENT_TYPE = 'application/json; charset=utf-8';
@@ -52,6 +56,35 @@ function candidate(row, provider) {
   };
 }
 
+export async function searchProvider(provider, query, credentials, deadline) {
+  const wsa = provider === 'wsa';
+  const options = wsa ? wsaRequest(query, credentials) : {
+    headers: { 'Content-Type': CONTENT_TYPE, Authorization: 'Bearer ' + credentials.apiKey },
+    body: JSON.stringify({ query, max_results: 10, search_depth: 'basic' })
+  };
+  try {
+    const timeout = AbortSignal.timeout(8000);
+    const upstream = await fetch(wsa ? 'https://' + WSA_HOST + '/' : 'https://api.tavily.com/search', {
+      ...options, method: 'POST', redirect: 'error', signal: deadline ? AbortSignal.any([deadline, timeout]) : timeout
+    });
+    if (!upstream.ok) return { error: classify(upstream.status) };
+    const payload = await upstream.json();
+    const wsaError = payload?.Response?.Error;
+    if (wsa && wsaError) return { error: classify(200, wsaError.Code) };
+    const rows = wsa ? payload?.Response?.Pages : payload?.results;
+    if (!Array.isArray(rows)) return { error: 'upstream' };
+    const results = rows.slice(0, wsa ? 50 : 10).map(row => {
+      if (wsa && typeof row === 'string') {
+        try { row = JSON.parse(row); } catch { return null; }
+      }
+      return candidate(row, provider);
+    }).filter(Boolean);
+    return { results };
+  } catch (error) {
+    return { error: error.name === 'TimeoutError' ? 'timeout' : 'upstream' };
+  }
+}
+
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store');
   const fail = (status, error) => response.status(status).json({ error });
@@ -62,35 +95,36 @@ export default async function handler(request, response) {
   const { host, origin, 'x-forwarded-proto': protocol = 'https', 'content-type': type = '' } = request.headers;
   if (origin !== protocol + '://' + host) return fail(403, 'origin');
   if (!/^application\/json(?:\s*;|$)/i.test(type)) return fail(415, 'input');
-  const { provider, query, credentials } = request.body || {};
-  if (!input(query, 300) || !query.trim() ||
-      !(provider === 'wsa' ? key(credentials?.secretId) && key(credentials?.secretKey) :
-        provider === 'tavily' && key(credentials?.apiKey))) return fail(400, 'input');
+  const { action, accessCode, titles, credentials, unavailable } = request.body || {};
+  if (action !== 'quota' && action !== 'search') return fail(400, 'input');
+  const access = authorizeAccess(accessCode);
+  if (access.error) return fail(access.error === 'access_denied' ? 401 : 503, access.error);
 
-  const wsa = provider === 'wsa';
-  const options = wsa ? wsaRequest(query, credentials) : {
-    headers: { 'Content-Type': CONTENT_TYPE, Authorization: 'Bearer ' + credentials.apiKey },
-    body: JSON.stringify({ query, max_results: 10, search_depth: 'basic' })
-  };
-  try {
-    const upstream = await fetch(wsa ? 'https://' + WSA_HOST + '/' : 'https://api.tavily.com/search', {
-      ...options, method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000)
-    });
-    const failProvider = error => fail(error === 'auth' ? 401 : ['quota', 'rate_limit'].includes(error) ? 429 : 502, error);
-    if (!upstream.ok) return failProvider(classify(upstream.status));
-    const payload = await upstream.json();
-    const wsaError = payload?.Response?.Error;
-    if (wsa && wsaError) return failProvider(classify(200, wsaError.Code));
-    const rows = wsa ? payload?.Response?.Pages : payload?.results;
-    if (!Array.isArray(rows)) return failProvider('upstream');
-    const results = rows.slice(0, wsa ? 50 : 10).map(row => {
-      if (wsa && typeof row === 'string') {
-        try { row = JSON.parse(row); } catch { return null; }
-      }
-      return candidate(row, provider);
-    }).filter(Boolean);
-    return response.status(200).json({ results });
-  } catch (error) {
-    return fail(502, error.name === 'TimeoutError' ? 'timeout' : 'upstream');
+  let queries = [];
+  if (action === 'search') {
+    if (!Array.isArray(titles) || !titles.length || titles.length > BATCH_SIZE ||
+        !titles.every(title => input(title, MAX_TITLE_LENGTH) && title.trim() && !/[\r\n]/.test(title)) ||
+        !key(credentials?.y?.id) || !key(credentials?.y?.key) || !key(credentials?.t?.key)) return fail(400, 'input');
+    queries = [...new Set(titles.map(title => title.trim()))];
   }
+  let quota;
+  try { quota = await reserveQuota(access, queries.length); }
+  catch { return fail(503, 'quota_unavailable'); }
+  const { remaining, limit } = quota;
+  if (!quota.accepted) return response.status(429).json({ error: 'weekly_quota', remaining, limit });
+  if (action === 'quota') return response.status(200).json({ remaining, limit });
+
+  const auth = { wsa: { secretId: credentials.y.id, secretKey: credentials.y.key }, tavily: { apiKey: credentials.t.key } };
+  const skipped = { wsa: unavailable?.y, tavily: unavailable?.t };
+  const deadline = AbortSignal.timeout(45000);
+  const report = await runSearch(queries, auth, () => {}, (provider, title, secrets) => {
+    if (UNAVAILABLE.has(skipped[provider])) return { error: skipped[provider] };
+    return deadline.aborted ? { error: 'timeout' } : searchProvider(provider, title, secrets, deadline);
+  },
+    wait => delay(wait, null, { signal: deadline }).catch(() => {}));
+  const results = report.map(({ title, sources, warnings }) => ({
+    title, sources: sources.map(({ title, url, site }) => ({ title, url, site })),
+    warnings: { ...(warnings.wsa && { y: warnings.wsa }), ...(warnings.tavily && { t: warnings.tavily }) }
+  }));
+  return response.status(200).json({ results, remaining, limit });
 }

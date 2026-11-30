@@ -4,9 +4,10 @@ import { EventEmitter } from 'node:events';
 import article from '../api/fetch-article.js';
 import proxy from '../api/proxy-image.js';
 import upload from '../api/upload-image.js';
-import searchTitles from '../api/title-search.js';
+import searchTitles, { searchProvider } from '../api/title-search.js';
 import { matchSources, normalize, queryVariants, wsaConfidence } from '../js/title-search-match.js';
-import { parseTitles, runSearch } from '../js/title-search-run.js';
+import { runSearch } from '../js/title-search-run.js';
+import { parseTitles } from '../js/title-search-input.js';
 
 const response = () => ({code: 200, headers: {}, ended: false, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; }, setHeader(name, value) { this.headers[name] = value; }, send(data) { this.data = data; return this; }, end() { this.ended = true; return this; }});
 const call = async (handler, url, headers) => {
@@ -148,9 +149,9 @@ async function callSearch(body, headers = {}, method = 'POST') {
 assert.equal((await callSearch(wsaInput, { origin: 'https://elsewhere.example' })).code, 403);
 assert.equal((await callSearch(wsaInput, {}, 'GET')).code, 405);
 assert.equal((await callSearch(wsaInput, { 'content-type': 'text/plain' })).code, 415);
-assert.equal((await callSearch({ ...wsaInput, query: ' ' })).code, 400);
-assert.equal((await callSearch({ ...wsaInput, credentials: { secretKey: 'fake-secret' } })).code, 400);
-assert.equal((await callSearch({ ...wsaInput, provider: 'other' })).code, 400);
+assert.equal((await callSearch(wsaInput)).code, 400);
+const searchWsa = () => searchProvider(wsaInput.provider, wsaInput.query, wsaInput.credentials);
+const searchTavily = () => searchProvider(tavilyInput.provider, tavilyInput.query, tavilyInput.credentials);
 const originalNow = Date.now;
 try {
   Date.now = () => 1767571200000;
@@ -166,36 +167,31 @@ try {
     assert.deepEqual(JSON.parse(opts.body), { Query: '电池工艺', Mode: 0 });
     return Response.json({ Response: { Pages: ['not-json', JSON.stringify(row)] } });
   };
-  const first = await callSearch(wsaInput);
-  assert.equal(first.code, 200);
-  assert.equal(first.headers['Cache-Control'], 'no-store');
-  assert.deepEqual(first.data, { results: [{ url: row.url, title: row.title, snippet: '摘要', site: row.site, score: 0.7 }] });
+  const first = await searchWsa();
+  assert.deepEqual(first, { results: [{ url: row.url, title: row.title, snippet: '摘要', site: row.site, score: 0.7 }] });
   globalThis.fetch = async (url, opts) => {
     assert.equal(url, 'https://api.tavily.com/search');
     assert.equal(opts.headers.Authorization, 'Bearer fake-tavily');
     assert.deepEqual(JSON.parse(opts.body), { query: '电池工艺', max_results: 10, search_depth: 'basic' });
     return Response.json({ results: [{ ...row, content: '文'.repeat(250) }] });
   };
-  const second = await callSearch(tavilyInput);
-  assert.equal(second.code, 200);
-  assert.equal(second.data.results[0].snippet.length, 200);
-  assert.equal(second.data.results[0].site, '');
+  const second = await searchTavily();
+  assert.equal(second.results[0].snippet.length, 200);
+  assert.equal(second.results[0].site, '');
   globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'AuthFailure.SignatureFailure', Message: 'fake-secret' } } });
-  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'auth' });
+  assert.deepEqual(await searchWsa(), { error: 'auth' });
   globalThis.fetch = async () => new Response('', { status: 429 });
-  const limited = await callSearch(tavilyInput);
-  assert.equal(limited.code, 429);
-  assert.deepEqual(limited.data, { error: 'rate_limit' });
+  assert.deepEqual(await searchTavily(), { error: 'rate_limit' });
   for (const status of [432, 433]) {
     globalThis.fetch = async () => new Response('', { status });
-    assert.deepEqual((await callSearch(tavilyInput)).data, { error: 'quota' });
+    assert.deepEqual(await searchTavily(), { error: 'quota' });
   }
   globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'RequestLimitExceeded' } } });
-  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'rate_limit' });
+  assert.deepEqual(await searchWsa(), { error: 'rate_limit' });
   globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'ResourceInsufficient' } } });
-  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'quota' });
+  assert.deepEqual(await searchWsa(), { error: 'quota' });
   globalThis.fetch = async () => { throw new DOMException('fake-tavily', 'TimeoutError'); };
-  assert.deepEqual((await callSearch(tavilyInput)).data, { error: 'timeout' });
+  assert.deepEqual(await searchTavily(), { error: 'timeout' });
 } finally {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;
@@ -216,6 +212,7 @@ const tavily = [
   doc('https://thepaper.cn/news/1', '春天里的赏花地图'),
   doc('https://baike.baidu.com/item/1', title),
   doc('https://news.cn/1', '京东：' + title),
+  doc('https://wsa.tencentcloudapi.com/search', title),
   doc('javascript:alert(1)', title)
 ];
 assert.equal(normalize('  ＳＳＤ：读写速度？'), 'ssd读写速度');
@@ -280,3 +277,92 @@ assert.ok(limitedQueries.includes(titles[4]));
 assert.equal(limitedReport[0].warnings.tavily, 'rate_limit');
 assert.equal(limitedReport[4].warnings.tavily, undefined);
 console.log('PASS: transient rate limits retry twice without disabling later lookups; exhausted quotas stop the provider');
+
+const quotaEnv = ['TITLE_SEARCH_ACCESS_CODES', 'TITLE_SEARCH_WEEKLY_LIMIT', 'KV_REST_API_URL', 'KV_REST_API_TOKEN',
+  'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'];
+const priorEnv = Object.fromEntries(quotaEnv.map(name => [name, process.env[name]]));
+const quotaData = new Map(), callsToRedis = [];
+const quotaInput = { action: 'quota', accessCode: 'fixture-access' };
+const batchInput = { ...quotaInput, action: 'search', titles: ['电池工艺'], credentials: { y: { id: 'fake-id', key: 'fake-secret' }, t: { key: 'fake-tavily' } } };
+try {
+  for (const name of quotaEnv) delete process.env[name];
+  assert.deepEqual((await callSearch(quotaInput)).data, { error: 'access_unconfigured' });
+  process.env.TITLE_SEARCH_ACCESS_CODES = 'fixture-access:2,fixture-other';
+  assert.equal((await callSearch({ ...quotaInput, accessCode: 'wrong' })).code, 401);
+  assert.equal((await callSearch({ ...batchInput, titles: [' '] })).code, 400);
+  assert.equal((await callSearch({ ...batchInput, credentials: {} })).code, 400);
+  assert.equal((await callSearch({ ...batchInput, titles: ['a', 'b', 'c', 'd', 'e'] })).code, 400);
+  assert.deepEqual((await callSearch(batchInput)).data, { error: 'quota_unavailable' });
+  process.env.KV_REST_API_URL = 'https://quota.example/';
+  process.env.KV_REST_API_TOKEN = 'fixture-redis-token';
+  const cutoff = Date.parse('2026-01-04T16:00:00Z');
+  Date.now = () => cutoff - 1;
+  let providerCalls = 0;
+  globalThis.fetch = async (url, options) => {
+    const data = JSON.parse(options.body);
+    if (url === 'https://quota.example/') {
+      const [command, lua, keys, bucket, limitText, countText, expires] = data;
+      assert.equal(options.headers.Authorization, 'Bearer fixture-redis-token');
+      assert.equal(options.redirect, 'error');
+      assert.equal(command, 'EVAL');
+      assert.equal(keys, '1');
+      assert.match(lua, /if count > remaining then return \{0, remaining\} end[\s\S]*INCRBY[\s\S]*EXPIREAT/);
+      assert.match(bucket, /^title-search:weekly:2026-W0[12]:[a-f\d]{64}$/);
+      assert.doesNotMatch(options.body, /fixture-access|fake-secret|fake-tavily|电池工艺/);
+      callsToRedis.push({ bucket, expires: Number(expires) });
+      const remaining = Number(limitText) - (quotaData.get(bucket) || 0);
+      const count = Number(countText);
+      if (count > remaining) return Response.json({ result: [0, remaining] });
+      if (count) quotaData.set(bucket, (quotaData.get(bucket) || 0) + count);
+      return Response.json({ result: [1, remaining - count] });
+    }
+    providerCalls++;
+    if (url === 'https://wsa.tencentcloudapi.com/') {
+      return Response.json({ Response: { Pages: [JSON.stringify({ url: 'https://example.com/article', title: data.Query })] } });
+    }
+    assert.equal(url, 'https://api.tavily.com/search');
+    return new Response('', { status: 432 });
+  };
+  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
+  assert.deepEqual((await callSearch({ ...quotaInput, accessCode: 'fixture-other' })).data, { remaining: 200, limit: 200 });
+  process.env.TITLE_SEARCH_WEEKLY_LIMIT = '20';
+  assert.deepEqual((await callSearch({ ...quotaInput, accessCode: 'fixture-other' })).data, { remaining: 20, limit: 20 });
+  assert.deepEqual((await callSearch({ ...batchInput, titles: ['a', 'b', 'c'] })).data, { error: 'weekly_quota', remaining: 2, limit: 2 });
+  assert.equal(providerCalls, 0);
+  const [accepted, concurrent] = await Promise.all([
+    callSearch({ ...batchInput, titles: [' 电池工艺 ', '电池工艺'] }), callSearch({ ...batchInput, titles: ['电机', '电控'] })
+  ]);
+  assert.equal(accepted.code, 200);
+  assert.equal(accepted.headers['Cache-Control'], 'no-store');
+  assert.deepEqual(accepted.data, {
+    results: [{ title: '电池工艺', sources: [{ title: '电池工艺', url: 'https://example.com/article', site: 'example' }], warnings: { t: 'quota' } }],
+    remaining: 1, limit: 2
+  });
+  assert.deepEqual(concurrent.data, { error: 'weekly_quota', remaining: 1, limit: 2 });
+  assert.equal(providerCalls, 2);
+  const finalTitle = await callSearch({ ...batchInput, unavailable: { y: 'rate_limit', t: 'quota' } });
+  assert.equal(finalTitle.data.remaining, 0);
+  assert.deepEqual(finalTitle.data.results[0].warnings, { t: 'quota' });
+  assert.equal(providerCalls, 3, 'Later batches skip an exhausted provider, not a temporarily rate-limited one');
+  const previousWeek = callsToRedis[0];
+  assert.equal(previousWeek.expires, (cutoff + 86400000) / 1000);
+  Date.now = () => cutoff;
+  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
+  assert.notEqual(callsToRedis.at(-1).bucket, previousWeek.bucket);
+  assert.equal(callsToRedis.at(-1).expires, (cutoff + 8 * 86400000) / 1000);
+  delete process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_TOKEN;
+  process.env.UPSTASH_REDIS_REST_URL = 'https://quota.example/';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'fixture-redis-token';
+  assert.deepEqual((await callSearch(quotaInput)).data, { remaining: 2, limit: 2 });
+  globalThis.fetch = async () => new Response('', { status: 503 });
+  assert.equal((await callSearch(batchInput)).code, 503);
+} finally {
+  for (const name of quotaEnv) {
+    if (priorEnv[name] === undefined) delete process.env[name];
+    else process.env[name] = priorEnv[name];
+  }
+  Date.now = originalNow;
+  globalThis.fetch = originalFetch;
+}
+console.log('PASS: access codes gate provider calls; Redis atomically reserves titles, preserves overage balances, and resets Monday 00:00 in Shanghai without storing credentials');
