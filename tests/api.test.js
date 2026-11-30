@@ -282,6 +282,16 @@ assert.equal(wsaConfidence('AI：甲，乙，丙，丁，戊，己，庚', [
 ]), 0.5, 'The short-word fallback should apply even with low title similarity');
 assert.equal(matchSources(title, [doc('https://news.example.org/story', title, '江苏反诈网')], [])[0].site, 'news.example.org');
 assert.equal(matchSources(title, [doc('https://example.org/story', title, 'Example News')], [])[0].site, 'Example News');
+const shopSources = [
+  doc('https://item.jd.com/123.html', reportedTitle, '京东'),
+  doc('https://unknown.example.org/product', reportedTitle, '京东')
+];
+const unlabeledProducts = [
+  doc('https://item.jd.com/123.html', reportedTitle),
+  doc('https://detail.tmall.com/item.htm?id=123', reportedTitle)
+];
+assert.deepEqual(matchSources(reportedTitle, shopSources, unlabeledProducts), [],
+  'Shopping sources are excluded by original site name or URL even when the display name differs');
 console.log('PASS: reported articles use domain-based media labels; profiles and category pages are excluded without losing article relevance fallbacks');
 
 const titles = Array.from({ length: 5 }, (_, i) => '标题检索验证 ' + i);
