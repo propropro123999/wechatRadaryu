@@ -4,7 +4,7 @@
 
 ## 工具
 
-所有工具均公开访问，无需登录、授权码或环境变量。
+工具箱首页和原有工具需要站长访问口令；标题检索页面和 Bxooo 浏览器扩展的隐私声明可直接分享。
 
 | 页面 | tool id |
 | --- | --- |
@@ -18,17 +18,21 @@
 | orc-log-parser.html | orc-parser |
 | pdf-compress.html | pdf-compress |
 | word-to-html.html | word-parser |
+| title-search.html | title-search |
 
 仓库是公开的：不要提交 `.env`、密码或密钥。历史上公开过的值应视为已泄露。删除当前文件不会清除 Git 历史。
 
 ## 纯 Vercel 部署
 
 1. 导入仓库，Framework Preset 选 Other，项目根目录为仓库根目录。
-2. 无需配置环境变量。保留 `vercel.json` 中的无操作构建、`.` 输出目录及 clean URLs。
+2. 保留 `vercel.json` 中的无操作构建、`.` 输出目录及 clean URLs。在目标 Vercel 环境（如 Preview 或 Production）配置下列变量，再部署对应环境。
 3. 使用 Node.js 24；`.python-version` 固定 Python 3.12，`requirements.txt` 仅安装 pyorc（二进制 wheel）。
-4. 部署后直接访问工具页面，无需登录。
+4. `TOOLBOX_ACCESS_CODE` 为站长专用访问口令，建议使用随机长口令（最长 256 字符），不要与标题检索口令相同。未配置时，工具箱仍保持锁定。
+5. `TOOLBOX_COOKIE_SECRET` 为可选的独立 Cookie 签名密钥，建议另设一个随机长密钥；不设置时使用站长口令签名。登录后此浏览器会保存 30 天的签名 Cookie，不含明文口令；更换口令或签名密钥会使旧 Cookie 失效。
 
-`/api/fetch-article` 和 `/api/upload-image` 仅允许同源请求（`upload-image` 限制图片白名单与 4 MB 上限，并转发到 Catbox）；`/api/parse-orc` 公开访问；图片代理允许外部编辑器跨源加载复制的文章图片，拒绝私有地址、重定向和 `image/svg+xml`，限制 4 MB / 10 秒（对齐 Vercel Serverless 4.5 MB 响应上限），并启用 CDN `s-maxage` 缓存以节省函数调用额度。
+可选：配置有写权限的 Upstash Redis REST 地址和令牌，使用 `KV_REST_API_URL` 和 `KV_REST_API_TOKEN`，或 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN`。站长入口按 IP 在 15 分钟内最多允许 10 次口令失败；达到上限后请求返回 429。Redis 未配置或暂不可用时，错误口令响应会延迟 500 毫秒，不能代替使用随机长口令。
+
+只有 `/title-search` 与 `/bxooo-privacy`（含 `.html`）、它们所需的静态资源，以及 `/api/title-search` 不受站长口令限制。原有 API 也受站长口令限制；因此无登录 Cookie 的外部编辑器不能重新加载受保护的图片代理链接。
 
 ## 本地开发
 
@@ -39,7 +43,15 @@ npx vercel link
 npx vercel dev
 ```
 
-无需环境变量。静态 HTTP 服务可预览页面，但 API 功能需通过 `vercel dev` 运行。
+静态 HTTP 服务仅预览页面，不模拟口令校验或 API；完整功能需使用 Vercel 运行，并配置相应环境变量。
+
+## 标题全网检索
+
+可从工具箱打开，也可直接分享 `/title-search`，无需站长口令或独立检索口令，也没有每周检索额度。逐行粘贴标题，或导入 XLSX / XLS / CSV 后选工作表和标题列；一次最多检索 50 个标题。
+
+Y／T 接口密钥默认不保存；点击各自的「保存到本机」才写入本机浏览器，下次打开自动回填。「清空密钥」会删除本机保存项。请勿在共用设备保存。搜索与测试连接只在请求中转发密钥，服务端不存储或记录它们。测试连接只向所选接口发出一次固定查询，不加入报告；可能消耗接口自有额度。若已配置 Upstash，测试连接按 IP 在 60 秒内最多 10 次，不限制普通检索。
+
+报告按标题过滤、去重并最多列出 10 条。下载的是一份离线 HTML，内含紧凑表和长表，不含接口信息或错误明细。链接能点击跳转，不代表已做实时可达性核验。
 
 ## ORC 解析
 
@@ -71,6 +83,7 @@ Word 图片上传仍使用 Catbox，仅在明确点击后上传图片。逐项�
 
 ```sh
 node tests/api.test.js
+node tests/middleware.test.js
 node tests/orc-fallback.test.js
 node tests/workspace.test.js
 node tests/toolbox.test.js
@@ -79,7 +92,7 @@ python3 -m venv .venv
 .venv/bin/python tests/orc_smoke.py
 ```
 
-无需额外测试包，Node.js 24 + Chrome 可运行全部浏览器回归（先在另一终端运行 `python3 -m http.server 3000 --bind 127.0.0.1`）：
+Node.js 24 + Chrome 可运行全部浏览器回归（先在另一终端运行 `python3 -m http.server 3000 --bind 127.0.0.1`）：
 
 ```sh
 node tests/run-browser-tests.js
@@ -89,6 +102,6 @@ node tests/run-browser-tests.js toolbox lazy-loading
 
 `CHROME_BIN` 可指定 Chrome 路径，`TEST_BASE_URL` 可指定本地静态服务地址。测试使用独立临时浏览器配置，不操作日常浏览器登录；CDN 依赖需要联网。新增夹具生成真实 DOCX、JPEG / PNG / 灰度软蒙版 PDF，检查草稿清除/恢复/过期/安全性、PDF 预览/重编码/取消/原件回退、五个报表页的实际 XLSX/Plotly 加载与渲染，以及 DuckDB 初始化失败的云端回退。上传错误与重试使用模拟 API，不会把测试图片上传 Catbox。
 
-静态服务启动后打开 `tests/display-font.test.html`，可检查全部 12 页的展示字体加载、功能区域隔离和文章 / Word 的复制结果。
+静态服务启动后打开 `tests/display-font.test.html`，可检查首页与工具页的展示字体加载、功能区域隔离和文章 / Word 的复制结果。
 
 `tests/article-clipboard.test.html` 检查普通 / 兼容复制的 HTML 与纯文本差异、图片和真实链接保留、Clipboard API / 富文本回退、失败提示、连续复制及清理。这是浏览器内模拟剪贴板的回归测试，不代表真实目标后台验收。

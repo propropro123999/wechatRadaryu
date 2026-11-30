@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>标题全网检索 - Luyu的工具箱</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="title-search.css">
+  <script src="js/nav.js" defer></script>
+  <script src="js/playful.js" defer></script>
+  <script src="js/dependencies.js" defer></script>
+  <script src="js/title-search.js" type="module"></script>
+</head>
+<body class="ts-page">
+  <header class="ts-top">
+    <span class="ts-brand"><span class="ts-brand-icon" data-icon="brand"></span>Luyu的工具箱</span>
+    <span class="ts-label"><i></i> 独立工具</span>
+  </header>
+  <main class="ts-main">
+    <section class="ts-hero" aria-labelledby="page-title">
+      <div>
+        <p class="ts-kicker">TITLE SEARCH <span>／</span> 标题溯源</p>
+        <h1 id="page-title">标题全网检索<span>。</span></h1>
+        <p class="ts-lead">一批标题，两轮检索。捡回各家报道，去个重，装进同一份报告。</p>
+      </div>
+      <div class="ts-hero-art" aria-hidden="true">
+        <span class="ts-orbit ts-orbit-a"></span><span class="ts-orbit ts-orbit-b"></span>
+        <span class="ts-art-search" data-icon="search"></span><span class="ts-art-spark" data-icon="sparkles"></span>
+        <span class="ts-art-link" data-icon="link"></span>
+      </div>
+    </section>
+    <form id="search-form" autocomplete="off" novalidate>
+      <div class="ts-grid">
+        <fieldset class="ts-card" id="title-fields" aria-labelledby="titles-heading">
+          <div class="ts-card-head">
+            <span class="ts-step">01</span>
+            <div><h2 id="titles-heading">准备标题</h2><p>粘贴多行，或者从 Excel 选一列。</p></div>
+          </div>
+          <div class="ts-field">
+            <div class="ts-field-top"><label for="titles">文章标题</label><span id="title-count">0 / 50 条</span></div>
+            <textarea id="titles" rows="6" aria-describedby="title-tip" placeholder="每行一个标题，例如：&#10;固态硬盘为什么越做越小？&#10;城市里的自动驾驶走到哪一步了？"></textarea>
+            <p id="title-tip" class="ts-note">忽略空行和重复标题，每条最多 300 字符。</p>
+          </div>
+          <div class="ts-upload">
+            <button class="ts-button" id="pick-file" type="button"><span data-icon="upload"></span>导入表格</button>
+            <input id="workbook-file" type="file" accept=".xlsx,.xls,.csv" hidden aria-label="导入 Excel 或 CSV 表格">
+            <span id="file-name">XLSX / XLS / CSV · 10 MB 以内</span>
+          </div>
+          <div id="workbook-controls" class="ts-workbook" hidden>
+            <label>工作表<select id="sheet"></select></label>
+            <label>标题列<select id="column"></select></label>
+            <label class="ts-check"><input id="skip-header" type="checkbox"><span>跳过首行表头</span></label>
+            <button class="ts-button" id="add-column" type="button">加入标题列表</button>
+          </div>
+          <p id="import-status" class="ts-note ts-message" role="status"></p>
+        </fieldset>
+        <fieldset class="ts-card" id="key-fields" aria-labelledby="keys-heading">
+          <div class="ts-card-head">
+            <span class="ts-step">02</span>
+            <div><h2 id="keys-heading">配置搜索接口</h2><p>用你自己的秘钥，两项都要填。</p></div>
+          </div>
+          <div class="ts-provider">
+            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="globe"></span><div><h3>Y接口</h3><p>第一轮检索，匹配原标题</p></div></div>
+            <div class="ts-key-grid">
+              <label>Y接口 ID<input type="password" id="y-id" placeholder="输入 ID" maxlength="256" spellcheck="false" autocomplete="off"></label>
+              <label>Y接口 Key<input type="password" id="y-key" placeholder="输入 Key" maxlength="256" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="ts-provider-actions">
+              <button type="button" class="ts-button" id="save-y" aria-label="保存 Y接口 到本机">保存到本机</button>
+              <button type="button" class="ts-button" id="test-y" aria-label="测试 Y接口 连接">测试连接</button>
+            </div>
+            <p class="ts-message" id="status-y" role="status"></p>
+          </div>
+          <div class="ts-provider">
+            <div class="ts-provider-head"><span class="ts-provider-icon" data-icon="layers"></span><div><h3>T接口</h3><p>补充更多匹配来源</p></div></div>
+            <label>T接口 Key<input type="password" id="t-key" placeholder="输入 Key" maxlength="256" spellcheck="false" autocomplete="off"></label>
+            <div class="ts-provider-actions">
+              <button type="button" class="ts-button" id="save-t" aria-label="保存 T接口 到本机">保存到本机</button>
+              <button type="button" class="ts-button" id="test-t" aria-label="测试 T接口 连接">测试连接</button>
+            </div>
+            <p class="ts-message" id="status-t" role="status"></p>
+          </div>
+          <div class="ts-privacy">
+            <p><span data-icon="shield"></span>仅点击保存才会把密钥留在本机浏览器，请勿在共用设备保存。测试可能消耗接口额度。</p>
+            <button class="ts-text-button" id="clear-keys" type="button">清空密钥</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="ts-action">
+        <div>
+          <strong>标题交给我们，链接留给你。</strong>
+          <p>每批 4 条，低置信度会补搜；调用可能消耗接口额度。</p>
+        </div>
+        <button class="ts-button ts-primary" id="start-search" type="submit"><span data-icon="search"></span>开始检索</button>
+      </div>
+      <p id="search-status" class="ts-message ts-search-status" role="status"></p>
+      <progress id="search-progress" aria-label="检索进度" hidden></progress>
+    </form>
+    <section class="ts-card ts-report" aria-labelledby="results-title" id="results" hidden>
+      <div class="ts-report-head">
+        <div class="ts-card-head"><span class="ts-step">03</span><div><h2 id="results-title">检索结果</h2><p id="result-summary"></p></div></div>
+        <button class="ts-button" id="download-report" type="button"><span data-icon="download"></span>下载 HTML 报告</button>
+      </div>
+      <p id="result-warning" class="ts-note ts-message" hidden></p>
+      <div class="ts-views" role="group" aria-label="切换结果视图">
+        <button type="button" aria-pressed="true" aria-controls="report-tables" data-view="compact">紧凑表</button>
+        <button type="button" aria-pressed="false" aria-controls="report-tables" data-view="long">长表</button>
+      </div>
+      <div id="report-tables"></div>
+    </section>
+    <footer class="ts-footer"><span>Luyu的工具箱</span><span>报告拿走，秘钥别留。</span></footer>
+  </main>
+</body>
+</html>

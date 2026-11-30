@@ -60,6 +60,7 @@ const NAV_ITEMS = [
   { href: 'word-to-html.html', icon: 'word', color: '#ef4444', label: 'Word 转 HTML', category: 'documents', desc: 'Word 文档原样搬上网页，图文一个不落。', formats: 'DOCX → HTML', keywords: '文档 网页 转换 知乎 公众号', local: false },
   { href: 'image-compress.html', icon: 'image-down', color: '#6b5cff', label: '图片压缩', category: 'media', desc: '给图片批量瘦身，画质和尺寸你说了算。', formats: 'JPG / PNG / WebP', keywords: '图片 批量 质量 大小 体积 压缩', local: true },
   { href: 'article-formatter.html', icon: 'edit', color: '#00a88f', label: '文章排版', category: 'documents', desc: '清掉乱七八糟的样式，标点空格各归各位。', formats: 'TEXT / HTML', keywords: '文本 清洗 编辑 格式化', local: false },
+  { href: 'title-search.html', icon: 'search', color: '#6743cf', label: '标题全网检索', category: 'documents', desc: '贴上标题，找齐各家报道，打包成一份可点击的报告。', formats: 'TEXT / EXCEL → HTML', keywords: '批量 文章 标题 搜索 溯源 媒体', local: false },
   { href: 'yiban-dashboard.html', icon: 'sources', color: '#d97706', label: '阅读来源分析', category: 'analytics', desc: '读者从哪儿来的？按来源拆开看互动和转化。', formats: 'CSV / XLSX', keywords: '公众号 微信 报表', local: true },
   { href: 'youmeng.html', icon: 'sheets', color: '#16a34a', label: '多表流量分析', category: 'analytics', desc: '多个 Sheet 合成一张，不用再手动复制粘贴。', formats: 'XLSX / XLS', keywords: '多表 Sheet 合并 趋势', local: true },
   { href: 'pdf-compress.html', icon: 'pdf', color: '#f97316', label: 'PDF 压缩', category: 'media', desc: '给 PDF 减减肥，清晰度留多少你定。', formats: 'PDF', keywords: '文档 减小 大小 质量', local: true },
