@@ -18,6 +18,7 @@
 | orc-log-parser.html | orc-parser |
 | pdf-compress.html | pdf-compress |
 | word-to-html.html | word-parser |
+| title-search.html | title-search |
 
 仓库是公开的：不要提交 `.env`、密码或密钥。历史上公开过的值应视为已泄露。删除当前文件不会清除 Git 历史。
 
@@ -40,6 +41,12 @@ npx vercel dev
 ```
 
 无需环境变量。静态 HTTP 服务可预览页面，但 API 功能需通过 `vercel dev` 运行。
+
+## 标题全网检索
+
+可从工具箱打开，也可直接分享 `/title-search`。逐行粘贴标题，或导入 XLSX / XLS / CSV 后选工作表和标题列；一次最多检索 50 个标题。填写腾讯云 WSA（元宝搜索 SearchPro）的 SecretId / SecretKey 和 Tavily API Key 后即可开始。
+
+浏览器分批调用同源 `/api/title-search`，仅上传搜索词和当前接口所需的密钥，不保存密钥或上传原始表格。元宝低置信度时补搜，Tavily 补充匹配来源；报告按标题过滤、去重并最多列出 10 条。下载的是一份离线 HTML，内含紧凑表和长表；链接能点击跳转，不代表已做实时可达性核验。
 
 ## ORC 解析
 
@@ -89,6 +96,6 @@ node tests/run-browser-tests.js toolbox lazy-loading
 
 `CHROME_BIN` 可指定 Chrome 路径，`TEST_BASE_URL` 可指定本地静态服务地址。测试使用独立临时浏览器配置，不操作日常浏览器登录；CDN 依赖需要联网。新增夹具生成真实 DOCX、JPEG / PNG / 灰度软蒙版 PDF，检查草稿清除/恢复/过期/安全性、PDF 预览/重编码/取消/原件回退、五个报表页的实际 XLSX/Plotly 加载与渲染，以及 DuckDB 初始化失败的云端回退。上传错误与重试使用模拟 API，不会把测试图片上传 Catbox。
 
-静态服务启动后打开 `tests/display-font.test.html`，可检查全部 12 页的展示字体加载、功能区域隔离和文章 / Word 的复制结果。
+静态服务启动后打开 `tests/display-font.test.html`，可检查首页与工具页的展示字体加载、功能区域隔离和文章 / Word 的复制结果。
 
 `tests/article-clipboard.test.html` 检查普通 / 兼容复制的 HTML 与纯文本差异、图片和真实链接保留、Clipboard API / 富文本回退、失败提示、连续复制及清理。这是浏览器内模拟剪贴板的回归测试，不代表真实目标后台验收。

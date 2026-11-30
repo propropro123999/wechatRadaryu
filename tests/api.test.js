@@ -4,6 +4,9 @@ import { EventEmitter } from 'node:events';
 import article from '../api/fetch-article.js';
 import proxy from '../api/proxy-image.js';
 import upload from '../api/upload-image.js';
+import searchTitles from '../api/title-search.js';
+import { matchSources, normalize, queryVariants, wsaConfidence } from '../js/title-search-match.js';
+import { parseTitles, runSearch } from '../js/title-search-run.js';
 
 const response = () => ({code: 200, headers: {}, ended: false, status(code) { this.code = code; return this; }, json(data) { this.data = data; return this; }, setHeader(name, value) { this.headers[name] = value; }, send(data) { this.data = data; return this; }, end() { this.ended = true; return this; }});
 const call = async (handler, url, headers) => {
@@ -134,3 +137,105 @@ try {
   assert.equal((await callUpload({image: 'data:image/png;base64,AAAA'}, {origin: 'https://tools.example'})).code, 502);
 } finally { https.request = originalRequest; }
 console.log('PASS: upload handler enforces same-origin, image MIME whitelist, 4 MB limit, and Catbox URL check');
+
+const wsaInput = { provider: 'wsa', query: '电池工艺', credentials: { secretId: 'fake-id', secretKey: 'fake-secret' } };
+const tavilyInput = { provider: 'tavily', query: '电池工艺', credentials: { apiKey: 'fake-tavily' } };
+async function callSearch(body, headers = {}, method = 'POST') {
+  const res = response();
+  await searchTitles({ method, body, headers: { host: 'tools.example', origin: 'https://tools.example', 'content-type': 'application/json', ...headers } }, res);
+  return res;
+}
+assert.equal((await callSearch(wsaInput, { origin: 'https://elsewhere.example' })).code, 403);
+assert.equal((await callSearch(wsaInput, {}, 'GET')).code, 405);
+assert.equal((await callSearch(wsaInput, { 'content-type': 'text/plain' })).code, 415);
+assert.equal((await callSearch({ ...wsaInput, query: ' ' })).code, 400);
+assert.equal((await callSearch({ ...wsaInput, credentials: { secretKey: 'fake-secret' } })).code, 400);
+assert.equal((await callSearch({ ...wsaInput, provider: 'other' })).code, 400);
+const originalNow = Date.now;
+try {
+  Date.now = () => 1767571200000;
+  const row = { url: 'https://example.com/article', title: '电池工艺', passage: '摘要', site: '示例媒体', score: 0.7 };
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, 'https://wsa.tencentcloudapi.com/');
+    assert.equal(opts.method, 'POST');
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.headers['X-TC-Action'], 'SearchPro');
+    assert.equal(opts.headers['X-TC-Version'], '2025-05-08');
+    assert.equal(opts.headers['X-TC-Timestamp'], '1767571200');
+    assert.equal(opts.headers.Authorization, 'TC3-HMAC-SHA256 Credential=fake-id/2026-01-05/wsa/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=fbb4d24280b67f11ce7a7bc475bb44ba74abde0645c21b35526081312780408d');
+    assert.deepEqual(JSON.parse(opts.body), { Query: '电池工艺', Mode: 0 });
+    return Response.json({ Response: { Pages: ['not-json', JSON.stringify(row)] } });
+  };
+  const first = await callSearch(wsaInput);
+  assert.equal(first.code, 200);
+  assert.equal(first.headers['Cache-Control'], 'no-store');
+  assert.deepEqual(first.data, { results: [{ url: row.url, title: row.title, snippet: '摘要', site: row.site, score: 0.7 }] });
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, 'https://api.tavily.com/search');
+    assert.equal(opts.headers.Authorization, 'Bearer fake-tavily');
+    assert.deepEqual(JSON.parse(opts.body), { query: '电池工艺', max_results: 10, search_depth: 'basic' });
+    return Response.json({ results: [{ ...row, content: '文'.repeat(250) }] });
+  };
+  const second = await callSearch(tavilyInput);
+  assert.equal(second.code, 200);
+  assert.equal(second.data.results[0].snippet.length, 200);
+  assert.equal(second.data.results[0].site, '');
+  globalThis.fetch = async () => Response.json({ Response: { Error: { Code: 'AuthFailure.SignatureFailure', Message: 'fake-secret' } } });
+  assert.deepEqual((await callSearch(wsaInput)).data, { error: 'auth' });
+  globalThis.fetch = async () => new Response('', { status: 429 });
+  assert.equal((await callSearch(tavilyInput)).code, 429);
+  globalThis.fetch = async () => { throw new DOMException('fake-tavily', 'TimeoutError'); };
+  assert.deepEqual((await callSearch(tavilyInput)).data, { error: 'timeout' });
+} finally {
+  Date.now = originalNow;
+  globalThis.fetch = originalFetch;
+}
+console.log('PASS: title search signs WSA SearchPro, projects Tavily results, and rejects unsafe requests without returning credentials');
+
+const title = '固态硬盘为什么越做越小？';
+const doc = (url, title, site = '', snippet = '', score = 1) => ({ url, title, site, snippet, score });
+const wsa = [
+  doc('https://m.ithome.com/a/?tracking=1', title + ' - IT之家', 'IT之家'),
+  doc('https://www.ithome.com/b', title + '解读', 'IT之家'),
+  doc('https://news.sina.com.cn/a', '一篇储存观察', '新浪财经', title),
+  doc('https://icviews.cn/news/1', title, '已排除网站')
+];
+const tavily = [
+  doc('https://www.ithome.com/a?tracking=2', title),
+  doc('https://new.qq.com/rain/a', '新一代固态硬盘上市'),
+  doc('https://thepaper.cn/news/1', '春天里的赏花地图'),
+  doc('https://baike.baidu.com/item/1', title),
+  doc('https://news.cn/1', '京东：' + title),
+  doc('javascript:alert(1)', title)
+];
+assert.equal(normalize('  ＳＳＤ：读写速度？'), 'ssd读写速度');
+assert.equal(wsaConfidence(title, wsa.slice(2, 3)), 0.86);
+assert.deepEqual(queryVariants(title), ['固态硬盘为什么越做越小', title + ' 半导体产业纵横']);
+assert.equal(wsaConfidence('甲乙丙丁戊', [doc('https://example.com/a', '甲乙和丙丁戊')]), 10 / 11);
+assert.deepEqual(matchSources(title, wsa, tavily).map(hit => hit.site + '：' + hit.title), [
+  'IT之家：' + title, '新浪财经：一篇储存观察', '腾讯新闻：新一代固态硬盘上市'
+]);
+assert.equal(matchSources(title, [], Array.from({ length: 12 }, (_, i) => doc('https://example.com/' + i, title))).length, 10);
+assert.deepEqual(parseTitles(' 一条\r\n一条\n\n两条\r三条 '), ['一条', '两条', '三条']);
+console.log('PASS: title matching normalizes text, refines queries, filters and ranks sources, de-duplicates URLs and caps results at 10');
+
+const titles = Array.from({ length: 5 }, (_, i) => '标题检索验证 ' + i);
+const calls = [], delays = [], progress = [];
+const report = await runSearch(titles, { wsa: {}, tavily: {} }, count => progress.push(count), async (provider, query) => {
+  const retry = !calls.some(call => call.provider === provider && call.query === query);
+  calls.push({ provider, query });
+  if (provider === 'wsa' && query === titles[0] && retry) return { error: 'upstream' };
+  if (provider === 'tavily' && query === titles[0]) return { error: 'quota' };
+  if (provider === 'wsa' && query === titles[1]) return { results: [] };
+  return { results: [doc('https://example.com/article', query)] };
+}, async delay => { delays.push(delay); });
+assert.deepEqual(delays, [1500]);
+assert.deepEqual(calls.slice(0, 4).map(call => call.query), titles.slice(0, 4));
+assert.equal(calls.findIndex(call => call.query === titles[4]), calls.length - 1);
+assert.ok(calls.some(call => call.provider === 'wsa' && call.query.startsWith(titles[1] + ' ')));
+assert.deepEqual(progress, [1, 2, 3, 4, 5]);
+assert.deepEqual(report.map(result => result.title), titles);
+assert.equal(report[0].warnings.tavily, 'quota');
+assert.equal(report[4].warnings.tavily, 'quota');
+assert.equal(report[4].sources.length, 1);
+console.log('PASS: title search runs in batches of four, backs off and refines, preserves order, and keeps available results');

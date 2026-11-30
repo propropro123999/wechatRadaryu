@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const context = { window: {} };
 vm.runInNewContext(readFileSync(resolve(root, 'js/nav.js'), 'utf8'), context);
 const tools = context.window.NAV_ITEMS;
-assert.equal(tools.length, 12);
+assert.equal(tools.length, 13);
 assert.equal(new Set(tools.map(tool => tool.href)).size, tools.length);
 const counts = {};
 for (const tool of tools) {
@@ -19,14 +19,18 @@ for (const tool of tools) {
   const page = readFileSync(resolve(root, tool.href), 'utf8');
   assert.match(page, /<title>[^<]* - Luyu的工具箱<\/title>/, tool.href);
   assert.match(page, /href="workspace.css"/, tool.href);
-  assert.match(page, /src="js\/workspace.js"/, tool.href);
+  if (tool.href === 'title-search.html') {
+    assert.doesNotMatch(page, /src="js\/workspace.js"|href="index\.html"|<nav\b|返回首页|返回工具箱/, tool.href);
+  } else {
+    assert.match(page, /src="js\/workspace.js"/, tool.href);
+    assert.ok(page.indexOf('src="js/nav.js"') < page.indexOf('src="js/workspace.js"'), tool.href);
+  }
   assert.doesNotMatch(page, /\p{Extended_Pictographic}/u, tool.href);
   for (const match of page.matchAll(/data-icon="([a-z-]+)"/g)) {
     assert.ok(vm.runInNewContext('WORKSPACE_ICONS', context)[match[1]], match[1]);
   }
-  assert.ok(page.indexOf('src="js/nav.js"') < page.indexOf('src="js/workspace.js"'), tool.href);
 }
-assert.deepEqual(counts, { analytics: 5, documents: 2, media: 4, developer: 1 });
+assert.deepEqual(counts, { analytics: 5, documents: 3, media: 4, developer: 1 });
 const home = readFileSync(resolve(root, 'index.html'), 'utf8');
 assert.match(home, /<title>Luyu的工具箱<\/title>/);
 assert.match(home, /aria-label="Luyu的工具箱 首页"/);
@@ -107,6 +111,7 @@ assert.match(navMarkup, /aria-label="Luyu的工具箱 首页"/);
 assert.match(navMarkup, /<strong>Luyu的工具箱<\/strong>/);
 assert.match(navMarkup, /community-dashboard.html" class="nav-app-item current"/);
 assert.match(navMarkup, /href="site-nav.html" class="nav-app-item nav-app-extra"/);
+assert.match(navMarkup, /href="title-search.html" class="nav-app-item"/);
 const styles = readFileSync(resolve(root, 'workspace.css'), 'utf8');
 assert.match(styles, /--font-display: "Allo Display", var\(--font-sans\)/);
 assert.doesNotMatch(styles.match(/--font-sans:[^;]+;/)[0], /Allo/);
