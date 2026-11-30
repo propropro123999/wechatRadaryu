@@ -222,6 +222,11 @@ assert.equal(normalize('  ＳＳＤ：读写速度？'), 'ssd读写速度');
 assert.equal(wsaConfidence(title, wsa.slice(2, 3)), 0.86);
 assert.deepEqual(queryVariants(title), ['固态硬盘为什么越做越小', title + ' 半导体产业纵横']);
 assert.equal(wsaConfidence('甲乙丙丁戊', [doc('https://example.com/a', '甲乙和丙丁戊')]), 10 / 11);
+const brandTitle = '某品牌推出固态硬盘新品';
+const brandHome = doc('https://example.com/?utm_source=search', '某品牌');
+assert.equal(wsaConfidence(brandTitle, [brandHome]), 0);
+assert.deepEqual(matchSources(brandTitle, [], [brandHome]), []);
+assert.equal(wsaConfidence(brandTitle, [doc('https://example.com/?p=123', '某品牌推出固态硬盘')]), 0.9);
 assert.deepEqual(matchSources(title, wsa, tavily).map(hit => hit.site + '：' + hit.title), [
   'IT之家：' + title, '新浪财经：一篇储存观察', '腾讯新闻：新一代固态硬盘上市'
 ]);

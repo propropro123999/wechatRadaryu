@@ -88,6 +88,10 @@ function sourceKey(url, host) {
   return host + path;
 }
 
+function isHomepage(url) {
+  return url.pathname === '/' && !url.hash && [...url.searchParams.keys()].every(key => /^utm_/i.test(key));
+}
+
 function features(title) {
   const runs = title.match(/\p{Script=Han}+/gu) || [];
   const grams = length => runs.flatMap(run => {
@@ -106,7 +110,7 @@ function rankCandidates(title, docs, provider) {
   const words = title.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
   return docs.flatMap(doc => {
     const url = urlOf(doc.url);
-    if (!url) return [];
+    if (!url || isHomepage(url)) return [];
     const host = hostOf(url);
     if (BLOCKED_DOMAINS.some(domain => matchesHost(host, domain)) || /zhanhome|wogoo|ttmblog/.test(host)) return [];
     const site = plain(doc.site || '') || MEDIA[DOMAINS.find(domain => matchesHost(host, domain))] || host.split('.')[0];
