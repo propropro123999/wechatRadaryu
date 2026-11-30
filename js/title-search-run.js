@@ -18,24 +18,28 @@ export async function runSearch(titles, credentials, onProgress, search, wait = 
     }
     return response;
   }
+  async function queryWsa(title) {
+    const first = await query('wsa', title);
+    const results = first.results || [];
+    let error = first.error;
+    if (!error && wsaConfidence(title, results) < 0.6) {
+      for (const variant of queryVariants(title)) {
+        const extra = await query('wsa', variant);
+        if (extra.error) {
+          error = extra.error;
+          if (UNAVAILABLE.has(error)) break;
+        } else results.push(...extra.results);
+      }
+    }
+    return { results, error };
+  }
   for (let offset = 0; offset < titles.length; offset += BATCH_SIZE) {
     const batch = await Promise.all(titles.slice(offset, offset + BATCH_SIZE).map(async title => {
+      const [first, second] = await Promise.all([queryWsa(title), query('tavily', title)]);
       const warnings = {};
-      const first = await query('wsa', title);
-      const wsa = first.results || [];
       if (first.error) warnings.wsa = first.error;
-      else if (wsaConfidence(title, wsa) < 0.6) {
-        for (const variant of queryVariants(title)) {
-          const extra = await query('wsa', variant);
-          if (extra.error) {
-            warnings.wsa = extra.error;
-            if (UNAVAILABLE.has(extra.error)) break;
-          } else wsa.push(...extra.results);
-        }
-      }
-      const second = await query('tavily', title);
       if (second.error) warnings.tavily = second.error;
-      const result = { title, sources: matchSources(title, wsa, second.results || []), warnings };
+      const result = { title, sources: matchSources(title, first.results, second.results || []), warnings };
       onProgress(++completed);
       return result;
     }));

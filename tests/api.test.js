@@ -252,7 +252,7 @@ const report = await runSearch(titles, { wsa: {}, tavily: {} }, count => progres
   return { results: [doc('https://example.com/article', query)] };
 }, async delay => { delays.push(delay); });
 assert.deepEqual(delays, [1500]);
-assert.deepEqual(calls.slice(0, 4).map(call => call.query), titles.slice(0, 4));
+assert.deepEqual(calls.filter(call => call.provider === 'wsa').slice(0, 4).map(call => call.query), titles.slice(0, 4));
 assert.equal(calls.findIndex(call => call.query === titles[4]), calls.length - 1);
 assert.ok(calls.some(call => call.provider === 'wsa' && call.query.startsWith(titles[1] + ' ')));
 assert.deepEqual(progress, [1, 2, 3, 4, 5]);
@@ -277,6 +277,21 @@ assert.ok(limitedQueries.includes(titles[4]));
 assert.equal(limitedReport[0].warnings.tavily, 'rate_limit');
 assert.equal(limitedReport[4].warnings.tavily, undefined);
 console.log('PASS: transient rate limits retry twice without disabling later lookups; exhausted quotas stop the provider');
+
+const firstAttempt = Promise.withResolvers();
+let secondStarted = false;
+const budgetReport = runSearch([titles[0]], { wsa: {}, tavily: {} }, () => {}, async (provider, query) => {
+  if (provider === 'wsa') return firstAttempt.promise;
+  secondStarted = true;
+  return { results: [doc('https://example.com/second-interface', query)] };
+}, async () => {});
+const startedWhileFirstPending = secondStarted;
+firstAttempt.resolve({ error: 'timeout' });
+const [budgetResult] = await budgetReport;
+assert.ok(startedWhileFirstPending, 'T must start while Y is still waiting, before Y can exhaust the batch budget');
+assert.deepEqual(budgetResult.warnings, { wsa: 'timeout' });
+assert.equal(budgetResult.sources[0].url, 'https://example.com/second-interface');
+console.log('PASS: T search starts before Y finishes and retains results when Y exhausts its retries');
 
 const quotaEnv = ['TITLE_SEARCH_ACCESS_CODES', 'TITLE_SEARCH_WEEKLY_LIMIT', 'KV_REST_API_URL', 'KV_REST_API_TOKEN',
   'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'];
