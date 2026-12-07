@@ -47,11 +47,9 @@ const siteNavPage = readFileSync(resolve(root, 'site-nav.html'), 'utf8');
 assert.match(siteNavPage, /<title>网址导航 - Luyu的工具箱<\/title>/);
 assert.match(siteNavPage, /name="referrer" content="no-referrer"/);
 assert.match(home, /class="sidebar-link sidebar-link-nav" href="site-nav.html"/);
-assert.match(home, /class="nav-banner" href="site-nav.html"/);
-for (const [, href] of home.matchAll(/class="wall-word" href="([^"]+)"/g)) {
-  assert.ok(href === 'site-nav.html' || tools.some(tool => tool.href === href), 'home wall: ' + href);
-}
-assert.equal([...home.matchAll(/class="wall-word"/g)].length, tools.length + 1);
+// The module shortcuts replace the duplicate animated link wall.
+const shortcuts = [...home.matchAll(/class="control-module" data-category="([^"]+)" data-catalog-shortcut/g)].map(match => match[1]);
+assert.deepEqual(shortcuts, Object.keys(counts));
 const siteNavContext = { window: {} };
 vm.runInNewContext(readFileSync(resolve(root, 'js/site-nav-data.js'), 'utf8'), siteNavContext);
 const siteNav = siteNavContext.window.SITE_NAV;
@@ -86,8 +84,6 @@ for (const page of [home, siteNavPage]) {
   assert.doesNotMatch(page, /class="(brand-mark|user-avatar|topbar-avatar)"[^>]*>[^<]/);
 }
 assert.match(readFileSync(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8'), /ISC License[\s\S]+CC0 1\.0/);
-assert.equal([...home.matchAll(/class="wall-ghost" aria-hidden="true"/g)].length, tools.length + 1);
-assert.equal([...home.matchAll(/class="wall-text"/g)].length, tools.length + 1);
 assert.doesNotMatch(home + readFileSync(resolve(root, 'js/workspace.js'), 'utf8') + readFileSync(resolve(root, 'js/nav.js'), 'utf8'), /好工具|更从容|每一次创造|每一天|不将就|发现洞察/);
 assert.match(readFileSync(resolve(root, 'favicon.svg'), 'utf8'), /^<svg /);
 for (const page of readdirSync(root).filter(name => name.endsWith('.html'))) {
