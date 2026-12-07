@@ -191,6 +191,7 @@
         }
     </style>
     <link rel="stylesheet" href="workspace.css" />
+  <link rel="stylesheet" href="tech-theme.css">
 </head>
 
 <body>
@@ -203,8 +204,8 @@
             <!-- Upload Area -->
             <div class="dropzone" id="dropzone">
                 <div style="font-size:32px;margin-bottom:8px;"><span data-icon="folder"></span></div>
-                <div style="font-size:14px;font-weight:600;color:#1E293B;">点击或拖拽添加图片</div>
-                <div style="font-size:12px;color:#64748B;">支持 JPG, PNG, WEBP</div>
+                <div style="font-size:14px;font-weight:600;color:var(--color-text-primary);">点击或拖拽添加图片</div>
+                <div style="font-size:12px;color:var(--color-text-secondary);">支持 JPG, PNG, WEBP</div>
                 <input type="file" id="fileInput" multiple accept="image/*" style="display:none;">
             </div>
 

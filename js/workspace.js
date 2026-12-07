@@ -196,6 +196,10 @@
     category = button.dataset.category;
     render();
     setMenu(false);
+    if (button.hasAttribute('data-catalog-shortcut')) {
+      document.getElementById('toolbox').scrollIntoView({ block: 'start' });
+      search.focus({ preventScroll: true });
+    }
     if (mobileQuery.matches && sidebar.contains(button)) mobileToggle.focus();
   }));
   document.addEventListener('click', event => {
@@ -209,13 +213,18 @@
       render();
       const next = grid.querySelector('[data-favorite="' + href + '"]');
       if (next) next.focus();
-      else document.querySelector('.sidebar-link.active').focus();
+      else document.querySelector('.filter-chip.active').focus();
     }
     const tool = event.target.closest('[data-tool-visit]');
     if (tool) markVisited(tool.dataset.toolVisit);
   });
   search.addEventListener('input', render);
-  document.getElementById('reset-filters').addEventListener('click', () => { search.value = ''; category = 'all'; render(); search.focus(); });
+  function resetCatalog() { search.value = ''; category = 'all'; render(); }
+  document.getElementById('reset-filters').addEventListener('click', () => { resetCatalog(); search.focus(); });
+  document.querySelectorAll('a[href="#toolbox"]').forEach(link => link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    resetCatalog();
+  }));
   ['grid', 'list'].forEach(view => document.getElementById(view + '-view').addEventListener('click', () => {
     listView = view === 'list';
     try { localStorage.setItem('luyu-toolbox-view', view); } catch (_) {}
