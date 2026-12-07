@@ -237,6 +237,7 @@ html { scroll-padding-top: 90px; }
 .workspace-tool .tool-intro h1 { color: #e3edf7; font-size: 28px; font-weight: 700; }
 .workspace-tool .tool-intro p { color: #a5b7ca; overflow-wrap: anywhere; }
 .workspace-tool .tool-format-badge { background: #172633; border: 1px solid #3c5c70; color: #b0cddc; border-radius: 3px; box-shadow: none; font-size: 10px; }
+.workspace-tool .workspace-results h2 { color: var(--color-text); }
 .workspace-tool :is(.card, .gem-card, .stat-card, .kpi-card, .controls-panel, .wm-card) { background: #101923; border-color: #324458; border-radius: 5px; box-shadow: none; }
 .workspace-tool :is(.card-header, .gem-card-header) { border-color: #304152; }
 .workspace-tool .workspace-upload { padding: 40px; background: #101923; border-color: #34485d; border-radius: 5px; box-shadow: none; }
