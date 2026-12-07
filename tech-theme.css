@@ -240,6 +240,7 @@ html { scroll-padding-top: 90px; }
 .workspace-tool .workspace-results h2 { color: var(--color-text); }
 .workspace-tool .workspace-results .card-value { color: var(--color-text); }
 .workspace-tool .workspace-results :is(.card-label, .card-desc) { color: var(--color-text-secondary); }
+.workspace-tool .sub-title { color: var(--color-text-secondary); }
 .workspace-tool :is(#loading, .hint) { color: var(--color-text-secondary); }
 .workspace-tool #error { color: #f3a2a2; background-color: #351f28; }
 .workspace-tool :is(.card, .gem-card, .stat-card, .kpi-card, .controls-panel, .wm-card) { background: #101923; border-color: #324458; border-radius: 5px; box-shadow: none; }
