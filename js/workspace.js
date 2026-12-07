@@ -215,7 +215,9 @@
     if (tool) markVisited(tool.dataset.toolVisit);
   });
   search.addEventListener('input', render);
-  document.getElementById('reset-filters').addEventListener('click', () => { search.value = ''; category = 'all'; render(); search.focus(); });
+  function resetCatalog() { search.value = ''; category = 'all'; render(); }
+  document.getElementById('reset-filters').addEventListener('click', () => { resetCatalog(); search.focus(); });
+  document.querySelectorAll('a[href="#toolbox"]').forEach(link => link.addEventListener('click', resetCatalog));
   ['grid', 'list'].forEach(view => document.getElementById(view + '-view').addEventListener('click', () => {
     listView = view === 'list';
     try { localStorage.setItem('luyu-toolbox-view', view); } catch (_) {}
