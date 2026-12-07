@@ -217,7 +217,10 @@
   search.addEventListener('input', render);
   function resetCatalog() { search.value = ''; category = 'all'; render(); }
   document.getElementById('reset-filters').addEventListener('click', () => { resetCatalog(); search.focus(); });
-  document.querySelectorAll('a[href="#toolbox"]').forEach(link => link.addEventListener('click', resetCatalog));
+  document.querySelectorAll('a[href="#toolbox"]').forEach(link => link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    resetCatalog();
+  }));
   ['grid', 'list'].forEach(view => document.getElementById(view + '-view').addEventListener('click', () => {
     listView = view === 'list';
     try { localStorage.setItem('luyu-toolbox-view', view); } catch (_) {}

@@ -128,6 +128,27 @@ for (const id of ['tool-grid', 'tool-search', 'catalog-empty', 'grid-view', 'lis
 assert.match(home, /aria-live="polite"/);
 assert.match(home, /name="viewport"/);
 const workspace = readFileSync(resolve(root, 'js/workspace.js'), 'utf8');
+// Opening the catalog in another tab must not mutate the source tab's filters.
+const catalogHandlers = {};
+const catalogState = {
+  category: 'documents', search: { value: 'no match', focus() {} }, renders: 0,
+  render() { catalogState.renders++; },
+  document: {
+    getElementById: () => ({ addEventListener: (_type, handler) => { catalogHandlers.empty = handler; } }),
+    querySelectorAll: () => [{ addEventListener: (_type, handler) => { catalogHandlers.link = handler; } }]
+  }
+};
+const catalogStart = workspace.indexOf('  function resetCatalog()');
+vm.runInNewContext(workspace.slice(catalogStart, workspace.indexOf("  ['grid', 'list'].forEach", catalogStart)), catalogState);
+for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey', 'defaultPrevented']) {
+  catalogHandlers.link({ button: 0, [modifier]: true });
+  assert.equal(catalogState.search.value, 'no match', modifier);
+  assert.equal(catalogState.category, 'documents', modifier);
+}
+catalogHandlers.link({ button: 0 });
+assert.equal(catalogState.search.value, '');
+assert.equal(catalogState.category, 'all');
+assert.equal(catalogState.renders, 1);
 const samplesSource = workspace.slice(workspace.indexOf('  const sampleRows'), workspace.indexOf('  const analyticsCopy'));
 const samples = vm.runInNewContext(samplesSource + 'sampleRows');
 for (const [path, row] of Object.entries(samples)) {
