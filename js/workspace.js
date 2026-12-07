@@ -196,6 +196,7 @@
     category = button.dataset.category;
     render();
     setMenu(false);
+    if (button.hasAttribute('data-catalog-shortcut')) document.getElementById('toolbox').scrollIntoView({ block: 'start' });
     if (mobileQuery.matches && sidebar.contains(button)) mobileToggle.focus();
   }));
   document.addEventListener('click', event => {
@@ -209,7 +210,7 @@
       render();
       const next = grid.querySelector('[data-favorite="' + href + '"]');
       if (next) next.focus();
-      else document.querySelector('.sidebar-link.active').focus();
+      else document.querySelector('.filter-chip.active').focus();
     }
     const tool = event.target.closest('[data-tool-visit]');
     if (tool) markVisited(tool.dataset.toolVisit);
