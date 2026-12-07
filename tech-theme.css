@@ -429,9 +429,9 @@ html { scroll-padding-top: 90px; }
 .favorite-button[aria-pressed="true"] svg { fill: #d3ef8328; }
 .workspace-footer { margin: 44px 0 0; }
 .brand-mark { color: var(--tech-accent); background: #222b18; border-color: #5c6c43; }
-.workspace-tool :is(.nav-btn-primary, .btn-primary, .gem-btn-primary, .gem-button-primary, .action-btn) { background: var(--tech-accent); border-color: #b3cf6f; color: #18200d; }
-.workspace-tool :is(.nav-btn-primary, .btn-primary, .gem-btn-primary, .gem-button-primary, .action-btn):hover:not(:disabled) { background: #e0f5a7; border-color: #d3ef83; color: #18200d; }
-.workspace-tool :is(.input, .form-select, .form-input, .gem-input, select, .wm-textarea, .wm-select) { border-radius: 0; }
+.workspace-tool :is(.nav-btn-primary, .btn-primary, .gem-btn-primary, .gem-button-primary, .action-btn, .strength-btn.active) { background: var(--tech-accent); border-color: #b3cf6f; color: #18200d; }
+.workspace-tool :is(.nav-btn-primary, .btn-primary, .gem-btn-primary, .gem-button-primary, .action-btn, .strength-btn.active):hover:not(:disabled) { background: #e0f5a7; border-color: #d3ef83; color: #18200d; }
+.workspace-tool :is(.input, .form-select, .form-input, .gem-input, select, .wm-textarea, .wm-select, .strength-btn) { border-radius: 0; }
 .workspace-tool :is(input, select, textarea) { accent-color: var(--tech-accent); }
 .workspace-tool .workspace-tool-nav, .site-nav-page .sn-topbar { backdrop-filter: none; background: #10120ff5; border-color: var(--tech-line); }
 .workspace-tool .tool-intro .eyebrow { color: var(--tech-accent); }
