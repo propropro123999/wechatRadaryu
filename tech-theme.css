@@ -268,18 +268,36 @@ html { scroll-padding-top: 90px; }
 .workspace-tool[data-tool="image-stitch"] .img-name { color: #d0e3ef; }
 .workspace-tool[data-tool="image-stitch"] .img-meta { color: #a0b9ce; }
 .workspace-tool[data-tool="orc-log-parser"] .file-item { background: #182a3b; border-color: #3e5971; color: #d0e3ef; }
-.workspace-tool .operation-status, .workspace-tool .upload-results { color: #a9c2d7; }
-.workspace-tool .gem-table { color: #d8e5ef; }
-.workspace-tool .gem-table th { background: #203549; color: #bed5e8; }
-.workspace-tool .gem-table td { border-color: #334a5f; }
-.workspace-tool .gem-table tr:hover { background: #1c2d3d; }
+.workspace-tool .operation-status, .workspace-tool .upload-results { color: var(--color-text-secondary); }
+.workspace-tool .gem-table { color: var(--color-text); }
+.workspace-tool .gem-table th { background: var(--color-bg-secondary); color: var(--color-text-secondary); }
+.workspace-tool .gem-table td { border-color: var(--color-border); }
+.workspace-tool .gem-table tr:hover { background: var(--color-primary-bg); }
+/* Set the complete palette on each light container, not on editable/output
+   nodes: global typography and status/table rules inherit the correct ink. */
+.workspace-tool :is(.editor-card, .preview-container, .chart-block) {
+  color-scheme: light;
+  --color-text: #26332f;
+  --color-text-primary: #26332f;
+  --color-text-secondary: #53655c;
+  --color-text-tertiary: #617268;
+  --color-text-muted: #617268;
+  --color-bg: #f7f9fa;
+  --color-bg-primary: #fff;
+  --color-bg-secondary: #edf2f6;
+  --color-primary-bg: #e9f1f8;
+  --color-border: #ced9e0;
+  --gem-color-text-primary: #26332f;
+  --gem-color-text-secondary: #53655c;
+  --gem-color-text-tertiary: #617268;
+}
 .workspace-tool .chart { background: #f5f8fc; border-radius: 3px; color-scheme: light; }
 .workspace-tool .chart-block { background: #f5f8fc; color: #25364a; border-color: #cddbe7; border-radius: 5px; }
 .workspace-tool .chart-block :is(.card-title, .chart-title) { color: #25364a; }
 .workspace-tool .editor-card { border-color: #3e5367; border-radius: 5px; color: #333; background: #fff; color-scheme: light; }
 .workspace-tool[data-tool="article-formatter"] .actions-bar { background: #152331; color: #c8dbea; border-color: #3a5065; }
 .workspace-tool[data-tool="article-formatter"] .actions-bar :is(label, .text-secondary) { color: #b6cbdd; }
-.workspace-tool[data-tool="word-to-html"] .preview-container { background: #fff; color: #26332f; color-scheme: light; --color-text: #26332f; --color-text-primary: #26332f; --gem-color-text-primary: #26332f; --gem-color-text-secondary: #62736a; }
+.workspace-tool[data-tool="word-to-html"] .preview-container { background: #fff; color: #26332f; }
 .workspace-tool[data-tool="word-to-html"] .preview-header { background: #172b3b; color: #dceaf5; border-color: #3f596d; }
 .workspace-tool[data-tool="image-stitch"] .preview-panel { background: #101923; border-color: #395366; background-image: radial-gradient(#6c9aac28 .8px, transparent .8px); background-size: 14px 14px; }
 .workspace-tool[data-tool="image-stitch"] :is(.image-list, .image-item) { background: #1b2c3b; border-color: #3f586e; color: #c8d9e6; }
