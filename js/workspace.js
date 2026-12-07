@@ -196,7 +196,10 @@
     category = button.dataset.category;
     render();
     setMenu(false);
-    if (button.hasAttribute('data-catalog-shortcut')) document.getElementById('toolbox').scrollIntoView({ block: 'start' });
+    if (button.hasAttribute('data-catalog-shortcut')) {
+      document.getElementById('toolbox').scrollIntoView({ block: 'start' });
+      search.focus({ preventScroll: true });
+    }
     if (mobileQuery.matches && sidebar.contains(button)) mobileToggle.focus();
   }));
   document.addEventListener('click', event => {
