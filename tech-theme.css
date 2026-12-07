@@ -239,7 +239,8 @@ a:hover > .brand-mark { background: #437cff; box-shadow: 0 0 22px #488aff55; tra
 .site-nav-page .sn-glyph { display: none; }
 .site-nav-page .sn-word:hover, .site-nav-page .sn-word[aria-pressed="true"] { color: #a1eee5; background: #204450; border-color: #4d8b92; }
 .site-nav-page .sn-word:hover .sn-text, .site-nav-page .sn-word[aria-pressed="true"] .sn-text { font-weight: 500; transform: translateX(-50%); }
-.site-nav-page .sn-wall:hover .sn-word:not(:hover) { opacity: 1; }
+.site-nav-page .sn-wall:hover .sn-word:not(:hover),
+.site-nav-page .sn-wall.filtered .sn-word:not([aria-pressed="true"]) { opacity: 1; }
 .site-nav-page .sn-toolbar { background: #f4f7fcf5; border-color: #e0e8f4; }
 .site-nav-page :is(.sn-search, .sn-pill, .sn-lucky, .sn-chip) { border-color: #dce5f3; border-radius: 6px; }
 .site-nav-page .sn-chip[aria-pressed="true"] { background: #e5eeff; border-color: #bed1f6; color: #3468c9; }
