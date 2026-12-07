@@ -413,7 +413,7 @@ html { scroll-padding-top: 90px; }
 .catalog-grid { gap: 0; border-top: 1px solid var(--tech-line); border-left: 1px solid var(--tech-line); }
 .catalog-card { background: var(--tech-panel); border: 0; border-right: 1px solid var(--tech-line); border-bottom: 1px solid var(--tech-line); overflow: visible; }
 .catalog-card:hover { background: var(--tech-raised); border-color: var(--tech-line); box-shadow: inset 0 3px var(--tech-accent); transform: none; }
-.catalog-card .catalog-icon, .catalog-card[data-category] .catalog-icon { color: var(--tech-accent); background: transparent; border: 0; }
+.catalog-card .catalog-icon, .catalog-card[data-category] .catalog-icon { color: var(--tech-accent); background: transparent; border: 0; border-radius: 0; box-shadow: none; transform: none; }
 .catalog-card .catalog-icon svg { width: 26px; height: 26px; }
 .catalog-card-top { gap: 12px; }
 .catalog-card-category { margin-right: auto; font-size: 9px; }
@@ -435,6 +435,9 @@ html { scroll-padding-top: 90px; }
 .workspace-tool :is(input, select, textarea) { accent-color: var(--tech-accent); }
 .workspace-tool .workspace-tool-nav, .site-nav-page .sn-topbar { backdrop-filter: none; background: #10120ff5; border-color: var(--tech-line); }
 .workspace-tool .tool-intro .eyebrow { color: var(--tech-accent); }
+.workspace-tool .nav-app-icon,
+.workspace-tool :is(.nav-app-item:hover, .nav-app-item.current) .nav-app-icon { color: var(--tech-accent); background: #222b18; border: 1px solid #49563d; border-radius: 0; box-shadow: none; transform: none; }
+.workspace-tool[data-tool="image-compress"] .status-success { color: #c8e7ab; background: #22311b; border-color: #4b603c; }
 .workspace-tool :is(.editor-card, .preview-container, .chart-block) {
   --color-primary: #446122;
   --color-primary-hover: #344b19;
