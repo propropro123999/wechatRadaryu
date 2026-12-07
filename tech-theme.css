@@ -238,6 +238,10 @@ html { scroll-padding-top: 90px; }
 .workspace-tool .tool-intro p { color: #a5b7ca; overflow-wrap: anywhere; }
 .workspace-tool .tool-format-badge { background: #172633; border: 1px solid #3c5c70; color: #b0cddc; border-radius: 3px; box-shadow: none; font-size: 10px; }
 .workspace-tool .workspace-results h2 { color: var(--color-text); }
+.workspace-tool .workspace-results .card-value { color: var(--color-text); }
+.workspace-tool .workspace-results :is(.card-label, .card-desc) { color: var(--color-text-secondary); }
+.workspace-tool :is(#loading, .hint) { color: var(--color-text-secondary); }
+.workspace-tool #error { color: #f3a2a2; }
 .workspace-tool :is(.card, .gem-card, .stat-card, .kpi-card, .controls-panel, .wm-card) { background: #101923; border-color: #324458; border-radius: 5px; box-shadow: none; }
 .workspace-tool :is(.card-header, .gem-card-header) { border-color: #304152; }
 .workspace-tool .workspace-upload { padding: 40px; background: #101923; border-color: #34485d; border-radius: 5px; box-shadow: none; }
