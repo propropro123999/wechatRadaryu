@@ -823,7 +823,9 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <label class="btn btn-sm" for="md-file-input">导入 .md 文件</label>
             <input type="file" id="md-file-input" accept=".md,.markdown,.txt" class="sr-only">
-            <span class="step-hint">自动生成暖纸黑框排版样式：支持标题、红方块 H2、==高亮==、表格、代码块、Alert 警示块与链接脚注</span>
+            <label class="btn btn-soft btn-sm" for="md-folder-input">导入文章文件夹（.md + 配图）</label>
+            <input type="file" id="md-folder-input" webkitdirectory multiple class="sr-only">
+            <span class="step-hint">自动生成暖纸黑框排版样式；选中整个文章文件夹可一次性匹配全部本地配图</span>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="btn-parse-md">生成排版并扫描图片</button>
         </div>
@@ -1613,7 +1615,7 @@
         if (!entry) return;
         if (entry.isFile) {
           const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
-          if (isImageFile(file)) out.push(file);
+          out.push(file);
         } else if (entry.isDirectory) {
           const children = await readAllDirectoryEntries(entry);
           for (const child of children) {
@@ -1622,7 +1624,7 @@
         }
       }
 
-      async function extractDroppedImageFiles(dataTransfer) {
+      async function extractDroppedFiles(dataTransfer) {
         const files = [];
         const items = dataTransfer?.items ? [...dataTransfer.items] : [];
         const entries = items
@@ -1637,29 +1639,45 @@
         }
 
         if (dataTransfer?.files) {
-          for (const f of dataTransfer.files) {
-            if (isImageFile(f)) files.push(f);
-          }
+          return [...dataTransfer.files];
         }
         return files;
       }
 
-      async function addFilesToPool(fileList) {
-        const valid = [...fileList].filter(isImageFile);
-        if (!valid.length) {
+      async function addFilesToPool(fileList, { allowMdAutoLoad = false } = {}) {
+        const allFiles = [...fileList];
+        const validImages = allFiles.filter(isImageFile);
+        const mdFile = allFiles.find(f => /\.(md|markdown)$/i.test(f.name));
+
+        if (!validImages.length && !(allowMdAutoLoad && mdFile)) {
           showStatus('未检测到支持的图片文件（PNG/JPG/GIF/WebP/BMP）。', 'warn');
           return;
         }
-        for (const file of valid) {
+        for (const file of validImages) {
           const key = file.name.toLowerCase();
           const arr = state.localFilePool.get(key) || [];
           arr.push(file);
           state.localFilePool.set(key, arr);
           state.localFileCount++;
         }
+
+        if (allowMdAutoLoad && mdFile && (!state.bodyHtml.trim() || state.inputMode === 'md')) {
+          const text = await mdFile.text();
+          switchTab('md');
+          els.mdInput.value = text;
+          const baseName = mdFile.name.replace(/\.[^.]+$/, '');
+          if (!els.titleInput.value.trim()) {
+            els.titleInput.value = baseName;
+            els.titleInput.dataset.autoFilled = '1';
+          }
+          await ingestArticle({ html: markdownToHtml(text), rawMarkdown: text, isMarkdown: true });
+          showStatus(`已从文件夹载入「${mdFile.name}」并导入 ${validImages.length} 张配图。`, 'ok');
+          return;
+        }
+
         await matchFromLocalPool();
         renderAll();
-        showStatus(`已导入 ${valid.length} 个本地图片文件，自动匹配完成。`, 'ok');
+        showStatus(`已导入 ${validImages.length} 个本地图片文件，自动匹配完成。`, 'ok');
       }
 
       // ---------------------------------------------------------
@@ -1700,9 +1718,17 @@
             img.style.maxWidth = '100%';
             img.style.height = 'auto';
           } else {
-            const box = document.createElement('span');
+            const box = document.createElement('button');
+            box.type = 'button';
             box.className = 'missing-img-placeholder';
-            box.textContent = `[待补图：${entry.filename} — ${entry.status === 'failed' ? '外链抓取失败' : '缺本地原图'}]`;
+            box.style.cursor = 'pointer';
+            box.style.fontFamily = 'inherit';
+            box.textContent = `[待补图：${entry.filename} — ${entry.status === 'failed' ? '外链抓取失败，点此选图替换' : '缺本地原图，点此选图或拖入配图文件夹'}]`;
+            box.addEventListener('click', () => {
+              state.pendingReplaceId = entry.id;
+              els.singleReplaceInput.value = '';
+              els.singleReplaceInput.click();
+            });
             img.replaceWith(box);
           }
         });
@@ -2415,6 +2441,12 @@
         await ingestArticle({ html: markdownToHtml(text), rawMarkdown: text, isMarkdown: true });
       });
 
+      document.getElementById('md-folder-input').addEventListener('change', async e => {
+        if (e.target.files?.length) {
+          await addFilesToPool(e.target.files, { allowMdAutoLoad: true });
+        }
+      });
+
       els.titleInput.addEventListener('input', () => {
         delete els.titleInput.dataset.autoFilled;
         state.articleTitle = els.titleInput.value.trim();
@@ -2422,10 +2454,10 @@
 
       // 本地文件/文件夹选择
       els.imageFilesInput.addEventListener('change', e => {
-        if (e.target.files?.length) addFilesToPool(e.target.files);
+        if (e.target.files?.length) addFilesToPool(e.target.files, { allowMdAutoLoad: true });
       });
       els.imageFolderInput.addEventListener('change', e => {
-        if (e.target.files?.length) addFilesToPool(e.target.files);
+        if (e.target.files?.length) addFilesToPool(e.target.files, { allowMdAutoLoad: true });
       });
 
       els.singleReplaceInput.addEventListener('change', async e => {
@@ -2466,8 +2498,8 @@
         dragDepth = 0;
         els.windowOverlay.classList.remove('active');
         els.dropZone.classList.remove('drag-over');
-        const files = await extractDroppedImageFiles(e.dataTransfer);
-        await addFilesToPool(files);
+        const files = await extractDroppedFiles(e.dataTransfer);
+        await addFilesToPool(files, { allowMdAutoLoad: true });
       });
 
       // 顶部与导出按钮
