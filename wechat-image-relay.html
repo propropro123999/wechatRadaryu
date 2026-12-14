@@ -727,6 +727,87 @@
       margin-bottom: 6px;
     }
 
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 20, 0.72);
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .lightbox-card {
+      background: #ffffff;
+      border-radius: 12px;
+      max-width: min(94vw, 960px);
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .lightbox-bar {
+      padding: 10px 14px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+
+    .lightbox-stage {
+      padding: 18px;
+      background: #ffffff;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lightbox-stage img {
+      max-width: 100%;
+      max-height: 76vh;
+      height: auto;
+      display: block;
+    }
+
+    .clean-preview-card {
+      background: #ffffff;
+      border-radius: 12px;
+      width: min(94vw, 720px);
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .clean-preview-stage {
+      overflow-y: auto;
+      padding: 16px;
+      background: #ffffff;
+    }
+
+    .clean-preview-stage img {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+
+    .image-thumb.is-clickable {
+      cursor: zoom-in;
+    }
+
     .sr-only {
       position: absolute;
       width: 1px;
@@ -921,7 +1002,10 @@
       <div class="preview-shell">
         <div class="preview-bar">
           <strong>导出效果预览（预览限宽，原图字节不变）</strong>
-          <span id="preview-meta">尚未载入正文</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="preview-meta">尚未载入正文</span>
+            <button type="button" class="btn btn-sm" id="btn-clean-preview" disabled>纯净预览（方便截图）</button>
+          </div>
         </div>
         <div class="preview-body" id="preview-body">
           <div class="preview-empty">完成第一步后，这里会实时显示带样式的正文与转存后的图片效果。</div>
@@ -939,6 +1023,33 @@
         <li>不要在微信聊天窗口或网盘内置预览里直接打开（内置预览不支持本地运行脚本）。</li>
       </ol>
     </section>
+  </div>
+
+  <!-- 单图大图预览（方便截图 / 右键复制） -->
+  <div class="modal-backdrop" id="image-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <div class="lightbox-card">
+      <div class="lightbox-bar">
+        <strong id="lightbox-title">图片预览</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-soft btn-sm" id="lightbox-copy-btn">复制这张图</button>
+          <button type="button" class="btn btn-sm" id="lightbox-close-btn">关闭 (Esc)</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        <img id="lightbox-img" alt="">
+      </div>
+    </div>
+  </div>
+
+  <!-- 文章纯净预览（方便整段截图粘贴） -->
+  <div class="modal-backdrop" id="clean-preview-modal" hidden role="dialog" aria-modal="true" aria-label="纯净预览">
+    <div class="clean-preview-card">
+      <div class="lightbox-bar">
+        <strong>纯净预览（无边框干扰，可直接截图或选中复制）</strong>
+        <button type="button" class="btn btn-sm" id="clean-preview-close-btn">关闭 (Esc)</button>
+      </div>
+      <div class="clean-preview-stage" id="clean-preview-stage"></div>
+    </div>
   </div>
 
   <script>
@@ -1762,20 +1873,36 @@
                 item.className = 'image-item';
 
                 const thumb = document.createElement('div');
-                thumb.className = 'image-thumb';
+                thumb.className = 'image-thumb is-clickable';
+                thumb.title = '点击查看大图（方便截图或右键复制）';
                 const img = document.createElement('img');
                 img.alt = file.name;
                 thumb.appendChild(img);
                 readFileAsDataUrl(file).then(url => { img.src = url; }).catch(() => {});
 
+                const openFilePreview = async () => {
+                  const [dataUrl, buf] = await Promise.all([readFileAsDataUrl(file), file.arrayBuffer()]);
+                  const bytes = new Uint8Array(buf);
+                  const mime = sniffImageMime(bytes, file.type || 'image/png');
+                  openImageLightbox({ filename: file.name, dataUrl, bytes, mime });
+                };
+                thumb.addEventListener('click', openFilePreview);
+
                 const meta = document.createElement('div');
                 meta.className = 'image-meta';
                 meta.innerHTML =
                   `<div class="image-meta-top"><span class="image-filename">${escapeHtml(file.name)}</span><span class="pill pill-ok">已就绪</span></div>` +
-                  `<div class="image-guide is-ok">可直接点击右侧「复制这张图」，再粘贴到公众号编辑器。</div>`;
+                  `<div class="image-guide is-ok">可点「复制这张图」，或点击缩略图打开大图后截图/右键复制。</div>`;
 
                 const actions = document.createElement('div');
                 actions.className = 'image-actions';
+                const previewBtn = document.createElement('button');
+                previewBtn.type = 'button';
+                previewBtn.className = 'btn btn-sm';
+                previewBtn.textContent = '大图预览';
+                previewBtn.addEventListener('click', openFilePreview);
+                actions.appendChild(previewBtn);
+
                 const copyBtn = document.createElement('button');
                 copyBtn.type = 'button';
                 copyBtn.className = 'btn btn-soft btn-sm';
@@ -1814,10 +1941,13 @@
           const thumb = document.createElement('div');
           thumb.className = 'image-thumb';
           if (entry.status === 'resolved' && entry.dataUrl) {
+            thumb.classList.add('is-clickable');
+            thumb.title = '点击查看大图（方便截图或右键复制）';
             const img = document.createElement('img');
             img.src = entry.dataUrl;
             img.alt = entry.alt || entry.filename;
             thumb.appendChild(img);
+            thumb.addEventListener('click', () => openImageLightbox(entry));
           } else {
             thumb.textContent = entry.status === 'failed' ? '抓取失败' : '待补图';
           }
@@ -1848,6 +1978,13 @@
           actions.className = 'image-actions';
 
           if (entry.status === 'resolved') {
+            const viewBtn = document.createElement('button');
+            viewBtn.type = 'button';
+            viewBtn.className = 'btn btn-sm';
+            viewBtn.textContent = '大图预览';
+            viewBtn.addEventListener('click', () => openImageLightbox(entry));
+            actions.appendChild(viewBtn);
+
             const copyBtn = document.createElement('button');
             copyBtn.type = 'button';
             copyBtn.className = 'btn btn-soft btn-sm';
@@ -1879,6 +2016,7 @@
         els.btnCopyByOne.disabled = !hasResolvedImages;
         els.btnDownloadMd.disabled = !hasContent;
         els.btnDownloadZip.disabled = !hasContent;
+        document.getElementById('btn-clean-preview').disabled = !hasContent;
       }
 
       function renderAll() {
@@ -2265,10 +2403,19 @@
           status.className = 'status-banner';
         }
 
-        ['#btn-copy-rich', '#btn-copy-by-one', '#btn-download-md', '#btn-download-zip'].forEach(sel => {
+        ['#btn-copy-rich', '#btn-copy-by-one', '#btn-download-md', '#btn-download-zip', '#btn-clean-preview'].forEach(sel => {
           const b = clone.querySelector(sel);
           if (b) b.setAttribute('disabled', '');
         });
+
+        const lb = clone.querySelector('#image-lightbox');
+        if (lb) lb.setAttribute('hidden', '');
+        const lbImg = clone.querySelector('#lightbox-img');
+        if (lbImg) lbImg.removeAttribute('src');
+        const cpm = clone.querySelector('#clean-preview-modal');
+        if (cpm) cpm.setAttribute('hidden', '');
+        const cps = clone.querySelector('#clean-preview-stage');
+        if (cps) cps.innerHTML = '';
 
         const overlay = clone.querySelector('#window-drop-overlay');
         if (overlay) overlay.className = 'window-drop-overlay';
@@ -2513,6 +2660,51 @@
       });
       els.btnDownloadMd.addEventListener('click', downloadNewMarkdown);
       els.btnDownloadZip.addEventListener('click', downloadZipArchive);
+
+      // 大图预览与纯净预览弹窗（方便截图或右键复制）
+      const lightboxEl = document.getElementById('image-lightbox');
+      const lightboxImg = document.getElementById('lightbox-img');
+      const lightboxTitle = document.getElementById('lightbox-title');
+      const lightboxCopyBtn = document.getElementById('lightbox-copy-btn');
+      const cleanModalEl = document.getElementById('clean-preview-modal');
+      const cleanStageEl = document.getElementById('clean-preview-stage');
+      let currentLightboxEntry = null;
+
+      function openImageLightbox(entry) {
+        if (!entry?.dataUrl) return;
+        currentLightboxEntry = entry;
+        lightboxImg.src = entry.dataUrl;
+        lightboxImg.alt = entry.filename || '';
+        lightboxTitle.textContent = `${entry.filename || '图片预览'}（可直接截图或右键「复制图片」）`;
+        lightboxEl.hidden = false;
+      }
+
+      function closeModals() {
+        lightboxEl.hidden = true;
+        lightboxImg.removeAttribute('src');
+        currentLightboxEntry = null;
+        cleanModalEl.hidden = true;
+        cleanStageEl.innerHTML = '';
+      }
+
+      function openCleanArticlePreview() {
+        if (!state.bodyHtml.trim()) return;
+        cleanStageEl.innerHTML = '';
+        cleanStageEl.appendChild(els.previewBody.cloneNode(true));
+        cleanModalEl.hidden = false;
+      }
+
+      lightboxCopyBtn.addEventListener('click', () => {
+        if (currentLightboxEntry) copySingleImage(currentLightboxEntry);
+      });
+      document.getElementById('lightbox-close-btn').addEventListener('click', closeModals);
+      document.getElementById('clean-preview-close-btn').addEventListener('click', closeModals);
+      document.getElementById('btn-clean-preview').addEventListener('click', openCleanArticlePreview);
+      lightboxEl.addEventListener('click', e => { if (e.target === lightboxEl) closeModals(); });
+      cleanModalEl.addEventListener('click', e => { if (e.target === cleanModalEl) closeModals(); });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && (!lightboxEl.hidden || !cleanModalEl.hidden)) closeModals();
+      });
 
       // 暴露调试与自动化测试接口（仅限本地只读检查/自动化）
       window.__WeChatImageRelay = { state, markdownToHtml, createZipBlob, buildUpdatedMarkdown, ingestArticle };
