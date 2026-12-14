@@ -792,7 +792,7 @@
           公众号图片本地转存工具
           <span class="offline-pill">纯本地离线 · 不经图床</span>
         </h1>
-        <p class="header-subtitle">把 bm.md 排版正文与本地配图在本地拼好，一键复制粘进壹伴 / 公众号后台触发自动上传；同时导出本地引用 MD 与存档 ZIP。</p>
+        <p class="header-subtitle">直接粘贴 Markdown（无需经过 bm.md），自动生成公众号高级排版样式并本地拼好配图，一键复制粘进公众号后台即可触发自动上传；同时支持导出新 MD 与存档 ZIP。</p>
       </div>
       <div class="header-actions">
         <button type="button" class="btn btn-soft" id="btn-load-sample">载入示例</button>
@@ -806,21 +806,33 @@
       <div class="step-header">
         <h2 class="step-title" id="step1-title">
           <span class="step-badge">1</span>
-          粘贴正文
+          输入正文（自动套用公众号排版样式）
         </h2>
-        <span class="step-hint">支持 bm.md 富文本直接粘贴、HTML 源码、Markdown 原文三种方式</span>
+        <span class="step-hint">推荐直接粘贴或导入 Markdown；也兼容富文本粘贴与 HTML 源码</span>
       </div>
 
       <div class="tabs" role="tablist" aria-label="正文输入方式">
-        <button type="button" class="tab-btn" role="tab" id="tab-rich" aria-selected="true" aria-controls="panel-rich">粘贴富文本（bm.md 推荐）</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-md" aria-selected="true" aria-controls="panel-md">粘贴 / 导入 Markdown（推荐）</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-rich" aria-selected="false" aria-controls="panel-rich">粘贴富文本</button>
         <button type="button" class="tab-btn" role="tab" id="tab-html" aria-selected="false" aria-controls="panel-html">粘贴 HTML 源码</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-md" aria-selected="false" aria-controls="panel-md">粘贴 / 导入 Markdown</button>
       </div>
 
-      <div class="input-panel" id="panel-rich" role="tabpanel" aria-labelledby="tab-rich">
-        <div class="paste-box" id="rich-paste-box" contenteditable="true" data-placeholder="在 bm.md 排版好后全选复制，点击这里按 Ctrl+V / Cmd+V 粘贴（保留样式和图片）…"></div>
+      <div class="input-panel" id="panel-md" role="tabpanel" aria-labelledby="tab-md">
+        <textarea class="code-textarea" id="md-source-input" placeholder="把 AI 生成或本地编写的 Markdown 粘贴到这里，例如包含 ![图注](配图/01.jpg) …"></textarea>
         <div class="panel-toolbar">
-          <span class="step-hint">优先读取剪贴板中的 text/html，保留内联样式；无 HTML 时自动回退为纯文本。</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <label class="btn btn-sm" for="md-file-input">导入 .md 文件</label>
+            <input type="file" id="md-file-input" accept=".md,.markdown,.txt" class="sr-only">
+            <span class="step-hint">自动生成暖纸黑框排版样式：支持标题、红方块 H2、==高亮==、表格、代码块、Alert 警示块与链接脚注</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-parse-md">生成排版并扫描图片</button>
+        </div>
+      </div>
+
+      <div class="input-panel" id="panel-rich" role="tabpanel" aria-labelledby="tab-rich" hidden>
+        <div class="paste-box" id="rich-paste-box" contenteditable="true" data-placeholder="如果已有带样式的富文本，点击这里按 Ctrl+V / Cmd+V 粘贴（保留样式和图片）…"></div>
+        <div class="panel-toolbar">
+          <span class="step-hint">优先读取剪贴板中的 text/html，保留内联样式；无 HTML 时自动回退为 Markdown/纯文本。</span>
           <button type="button" class="btn btn-sm" id="btn-reparse-rich">重新识别正文</button>
         </div>
       </div>
@@ -830,18 +842,6 @@
         <div class="panel-toolbar">
           <span class="step-hint">会保留正文的标签与内联 style，并扫描其中所有图片。</span>
           <button type="button" class="btn btn-primary btn-sm" id="btn-parse-html">解析 HTML</button>
-        </div>
-      </div>
-
-      <div class="input-panel" id="panel-md" role="tabpanel" aria-labelledby="tab-md" hidden>
-        <textarea class="code-textarea" id="md-source-input" placeholder="把 Markdown 原文粘贴到这里，例如包含 ![图注](配图/01.jpg) …"></textarea>
-        <div class="panel-toolbar">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <label class="btn btn-sm" for="md-file-input">导入 .md 文件</label>
-            <input type="file" id="md-file-input" accept=".md,.markdown,.txt" class="sr-only">
-            <span class="step-hint">支持标题、加粗、斜体、引用、列表、链接、分隔线与图片</span>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-parse-md">解析 Markdown</button>
         </div>
       </div>
 
@@ -954,7 +954,7 @@
       // 状态模型（仅驻留内存，不用 localStorage）
       // ---------------------------------------------------------
       const state = {
-        inputMode: 'rich', // 'rich' | 'html' | 'md'
+        inputMode: 'md', // 'md' | 'rich' | 'html'
         rawMarkdown: '',
         sourceWasMarkdown: false,
         articleTitle: '',
@@ -968,14 +968,14 @@
       // DOM 引用
       const els = {
         tabs: [
+          document.getElementById('tab-md'),
           document.getElementById('tab-rich'),
-          document.getElementById('tab-html'),
-          document.getElementById('tab-md')
+          document.getElementById('tab-html')
         ],
         panels: {
+          md: document.getElementById('panel-md'),
           rich: document.getElementById('panel-rich'),
-          html: document.getElementById('panel-html'),
-          md: document.getElementById('panel-md')
+          html: document.getElementById('panel-html')
         },
         richBox: document.getElementById('rich-paste-box'),
         htmlInput: document.getElementById('html-source-input'),
@@ -1130,50 +1130,120 @@
       }
 
       // ---------------------------------------------------------
-      // Markdown 解析与内联样式 HTML 渲染
+      // Markdown 解析与内联样式 HTML 渲染（直出公众号暖纸黑框排版）
       // ---------------------------------------------------------
-      function renderInlineMarkdown(text) {
+      const BM_CODE_STYLE = 'box-sizing: border-box; margin: 0; font-family: Menlo,Consolas,PingFang SC,Microsoft YaHei,Source Han Sans SC,Noto Sans CJK SC,monospace; color: #111; background-color: #efede6; border: 1px solid #111; padding: 0 4px; font-size: 14px;';
+      const BM_P_STYLE = 'box-sizing: border-box; overflow-wrap: break-word; widows: 2; orphans: 2; margin: 0 0 14px;';
+      const BM_LI_STYLE = 'box-sizing: border-box; margin: 0; padding-left: 2em; text-indent: -2em;';
+      const BM_LI_SUB_STYLE = 'box-sizing: border-box; margin: 0; padding-left: 4em; text-indent: -2em;';
+      const BM_TH_STYLE = 'box-sizing: border-box; margin: 0; text-align: left; vertical-align: top; border: 1px solid #111; padding: 8px 10px; color: #f8f7f3; background-color: #111; font-weight: 700;';
+      const BM_TD_STYLE = 'box-sizing: border-box; margin: 0; text-align: left; vertical-align: top; border: 1px solid #111; padding: 8px 10px;';
+
+      function parseObsidianImageMeta(rawAlt) {
+        const str = String(rawAlt || '');
+        const m = /^(.*?)\|(\d+)(?:x(\d+))?$/.exec(str.trim());
+        if (!m) return { alt: str, width: null, height: null };
+        return {
+          alt: m[1].trim(),
+          width: m[2] ? Number(m[2]) : null,
+          height: m[3] ? Number(m[3]) : null
+        };
+      }
+
+      function renderInlineMarkdown(text, footnotes = null) {
         let out = '';
         let rest = String(text || '');
-        const tokenRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*|_([^_]+)_/;
+        const tokenRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*|_([^_]+)_/;
         while (rest.length) {
           const m = tokenRe.exec(rest);
           if (!m) {
-            out += escapeHtml(rest);
+            out += `<span style="box-sizing: border-box; margin: 0;">${escapeHtml(rest)}</span>`;
             break;
           }
           if (m.index > 0) {
-            out += escapeHtml(rest.slice(0, m.index));
+            out += `<span style="box-sizing: border-box; margin: 0;">${escapeHtml(rest.slice(0, m.index))}</span>`;
           }
           if (m[2] !== undefined) {
-            // 图片 ![alt](src "title")
-            const alt = escapeHtml(m[1] || '');
+            const meta = parseObsidianImageMeta(m[1]);
             const src = escapeHtml(m[2]);
             const title = m[3] ? ` title="${escapeHtml(m[3])}"` : '';
-            out += `<img src="${src}" alt="${alt}"${title} style="max-width:100%;height:auto;display:block;margin:14px auto;border-radius:6px;">`;
+            const wAttr = meta.width ? ` width="${meta.width}"` : '';
+            const hAttr = meta.height ? ` height="${meta.height}"` : '';
+            out += `<img src="${src}" alt="${escapeHtml(meta.alt)}"${title}${wAttr}${hAttr} style="box-sizing: border-box; max-width: 100%; display: block; margin: 12px auto; height: auto;">`;
           } else if (m[5] !== undefined) {
-            // 链接
             const label = escapeHtml(m[4]);
-            const href = /^(https?:|mailto:|#)/i.test(m[5]) ? escapeHtml(m[5]) : '#';
-            out += `<a href="${href}" style="color:#165b4c;text-decoration:underline;">${label}</a>`;
+            const rawHref = m[5];
+            if (footnotes && /^https?:\/\//i.test(rawHref)) {
+              let idx = footnotes.indexOf(rawHref) + 1;
+              if (idx === 0) {
+                footnotes.push(rawHref);
+                idx = footnotes.length;
+              }
+              out += `<span style="box-sizing: border-box; margin: 0;">${label}</span><sup class="footnote-ref" style="box-sizing: border-box; margin: 0; vertical-align: super; font-size: .75em; line-height: 0;">[${idx}]</sup>`;
+            } else {
+              const href = /^(https?:|mailto:|#)/i.test(rawHref) ? escapeHtml(rawHref) : '#';
+              out += `<a href="${href}" style="color: #111; text-decoration: underline;">${label}</a>`;
+            }
           } else if (m[7] !== undefined) {
-            out += `<code style="font-family:monospace;background:#f1f5f9;padding:2px 5px;border-radius:4px;font-size:0.9em;">${escapeHtml(m[7])}</code>`;
-          } else if (m[8] !== undefined || m[9] !== undefined) {
-            out += `<strong>${escapeHtml(m[8] ?? m[9])}</strong>`;
-          } else if (m[10] !== undefined) {
-            out += `<del>${escapeHtml(m[10])}</del>`;
-          } else if (m[11] !== undefined || m[12] !== undefined) {
-            out += `<em>${escapeHtml(m[11] ?? m[12])}</em>`;
+            out += `<code style="${BM_CODE_STYLE}">${escapeHtml(m[7])}</code>`;
+          } else if (m[8] !== undefined) {
+            out += `<mark style="box-sizing: border-box; margin: 0; color: #111; background-color: #f2c230; padding: 0 3px;">${renderInlineMarkdown(m[8], footnotes)}</mark>`;
+          } else if (m[9] !== undefined || m[10] !== undefined) {
+            out += `<strong style="box-sizing: border-box; margin: 0; color: #111; font-weight: 700;">${escapeHtml(m[9] ?? m[10])}</strong>`;
+          } else if (m[11] !== undefined) {
+            out += `<del style="box-sizing: border-box; margin: 0; color: #4b4b4b; text-decoration: line-through;">${escapeHtml(m[11])}</del>`;
+          } else if (m[12] !== undefined || m[13] !== undefined) {
+            out += `<em style="box-sizing: border-box; margin: 0; font-style: italic;">${escapeHtml(m[12] ?? m[13])}</em>`;
           }
           rest = rest.slice(m.index + m[0].length);
         }
         return out;
       }
 
+      function renderKeyValueTable(pairs) {
+        const rows = pairs.map(([k, v]) =>
+          `<tr style="box-sizing: border-box; margin: 0;"><td align="left" style="${BM_TD_STYLE}" valign="top"><code style="${BM_CODE_STYLE}">${escapeHtml(k)}</code></td><td align="left" style="${BM_TD_STYLE}" valign="top"><span style="box-sizing: border-box; margin: 0;">${escapeHtml(v)}</span></td></tr>`
+        ).join('');
+        return `<figure class="figure-table" style="box-sizing: border-box; margin: 20px 0; -webkit-overflow-scrolling: touch; overflow-x: auto;"><table style="box-sizing: border-box; border-collapse: collapse; border: 2px solid #111; width: 100%; font-size: 15px; line-height: 1.5; margin: 0;" width="100%"><thead style="box-sizing: border-box; margin: 0;"><tr style="box-sizing: border-box; margin: 0;"><th align="left" style="${BM_TH_STYLE}" valign="top" bgcolor="#111">属性</th><th align="left" style="${BM_TH_STYLE}" valign="top" bgcolor="#111">值</th></tr></thead><tbody style="box-sizing: border-box; margin: 0;">${rows}</tbody></table></figure>`;
+      }
+
       function markdownToHtml(mdText) {
         const lines = String(mdText || '').replace(/\r\n?/g, '\n').split('\n');
         const blocks = [];
+        const footnotes = [];
         let i = 0;
+        let firstH1Done = false;
+
+        // YAML (---) 或 TOML (+++) Frontmatter 解析为属性表格
+        if (lines.length >= 3 && (lines[0].trim() === '---' || lines[0].trim() === '+++')) {
+          const fence = lines[0].trim();
+          const sep = fence === '---' ? ':' : '=';
+          let endIdx = -1;
+          for (let j = 1; j < lines.length; j++) {
+            if (lines[j].trim() === fence) {
+              endIdx = j;
+              break;
+            }
+          }
+          if (endIdx > 1) {
+            const pairs = [];
+            for (let j = 1; j < endIdx; j++) {
+              const idx = lines[j].indexOf(sep);
+              if (idx > 0) {
+                const k = lines[j].slice(0, idx).trim();
+                const v = lines[j].slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+                if (k) pairs.push([k, v]);
+              }
+            }
+            if (pairs.length) {
+              blocks.push(renderKeyValueTable(pairs));
+              i = endIdx + 1;
+            }
+          }
+        }
+
+        const isTableSeparator = line => /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(line);
+        const splitTableRow = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
 
         while (i < lines.length) {
           const line = lines[i];
@@ -1191,13 +1261,16 @@
               i++;
             }
             if (i < lines.length) i++;
-            blocks.push(`<pre style="background:#f6f8fa;padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.5;margin:14px 0;"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+            const formattedCode = codeLines
+              .map(l => escapeHtml(l).replace(/ /g, '\u00A0'))
+              .join('<br style="box-sizing: border-box; margin: 0;">');
+            blocks.push(`<pre style="box-sizing: border-box; font-family: Menlo,Consolas,PingFang SC,Microsoft YaHei,Source Han Sans SC,Noto Sans CJK SC,monospace; color: #111; white-space: pre; background-color: #efede6; border: 2px solid #111; margin: 18px 0; padding: 14px 16px; font-size: 14px; line-height: 1.6; overflow-x: auto;"><code style="background: #faf4ed; display: block; overflow-x: auto; box-sizing: border-box; margin: 0; font-family: inherit; color: inherit; font-size: inherit; line-height: inherit; border: none; padding: 0;">${formattedCode}</code></pre>`);
             continue;
           }
 
           // 分隔线
           if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-            blocks.push('<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">');
+            blocks.push('<hr style="box-sizing: border-box; border: none; border-top: 4px solid #111; height: 0; margin: 32px 0;">');
             i++;
             continue;
           }
@@ -1206,53 +1279,92 @@
           const hMatch = /^(#{1,6})\s+(.*)$/.exec(line.trim());
           if (hMatch) {
             const level = hMatch[1].length;
-            const sizes = { 1: '22px', 2: '19px', 3: '17px', 4: '15px', 5: '14px', 6: '14px' };
-            blocks.push(`<h${level} style="font-size:${sizes[level]};font-weight:700;line-height:1.4;margin:22px 0 10px;color:#1b2420;">${renderInlineMarkdown(hMatch[2].trim())}</h${level}>`);
+            const titleHtml = renderInlineMarkdown(hMatch[2].trim(), footnotes);
+            if (level === 1) {
+              const topMargin = firstH1Done ? '' : ' margin-top: 0;';
+              firstH1Done = true;
+              blocks.push(`<h1 style="box-sizing: border-box; overflow-wrap: break-word; break-after: avoid; font-family: inherit; font-weight: 700; color: #111; border-bottom: 8px solid #111; margin: 36px 0 20px; padding-bottom: 10px; font-size: 36px; line-height: 1.15;${topMargin}">${titleHtml}</h1>`);
+            } else if (level === 2) {
+              blocks.push(`<h2 style="box-sizing: border-box; overflow-wrap: break-word; break-after: avoid; font-family: inherit; font-weight: 700; color: #111; margin: 32px 0 12px; font-size: 24px; line-height: 1.25;"><span style="vertical-align: .05em; background-color: #c8281e; width: .6em; height: .6em; margin-right: 10px; display: inline-block;"></span>${titleHtml}</h2>`);
+            } else {
+              const sizes = { 3: '20px', 4: '17px', 5: '16px', 6: '15px' };
+              blocks.push(`<h${level} style="box-sizing: border-box; overflow-wrap: break-word; break-after: avoid; font-family: inherit; font-weight: 700; color: #1c1c1c; margin: 24px 0 8px; font-size: ${sizes[level]}; line-height: 1.3;">${titleHtml}</h${level}>`);
+            }
             i++;
             continue;
           }
 
-          // 引用块
+          // 表格
+          if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+            const headers = splitTableRow(line);
+            i += 2;
+            const rows = [];
+            while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+              rows.push(splitTableRow(lines[i]));
+              i++;
+            }
+            const thead = `<thead style="box-sizing: border-box; margin: 0;"><tr style="box-sizing: border-box; margin: 0;">${headers.map(h => `<th align="left" style="${BM_TH_STYLE}" valign="top" bgcolor="#111">${renderInlineMarkdown(h, footnotes)}</th>`).join('')}</tr></thead>`;
+            const tbody = `<tbody style="box-sizing: border-box; margin: 0;">${rows.map(r => `<tr style="box-sizing: border-box; margin: 0;">${headers.map((_, ci) => `<td align="left" style="${BM_TD_STYLE}" valign="top">${renderInlineMarkdown(r[ci] ?? '', footnotes)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+            blocks.push(`<figure class="figure-table" style="box-sizing: border-box; margin: 20px 0; -webkit-overflow-scrolling: touch; overflow-x: auto;"><table style="box-sizing: border-box; border-collapse: collapse; border: 2px solid #111; width: 100%; font-size: 15px; line-height: 1.5; margin: 0;" width="100%">${thead}${tbody}</table></figure>`);
+            continue;
+          }
+
+          // 引用块 & GitHub Alert 警示块
           if (/^\s*>\s?/.test(line)) {
             const quoteLines = [];
             while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
               quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
               i++;
             }
-            blocks.push(`<blockquote style="margin:14px 0;padding:10px 14px;border-left:4px solid #165b4c;background:#f4f8f6;color:#334155;border-radius:0 6px 6px 0;">${quoteLines.map(l => renderInlineMarkdown(l)).join('<br>')}</blockquote>`);
+            const alertMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(quoteLines[0].trim());
+            if (alertMatch) {
+              const kind = alertMatch[1].toUpperCase();
+              const colors = { NOTE: '#1f4fa3', TIP: '#2b6a3a', IMPORTANT: '#5a4a78', WARNING: '#8a5a00', CAUTION: '#c8281e' };
+              const c = colors[kind];
+              const body = quoteLines.slice(1).map(l => renderInlineMarkdown(l, footnotes)).join('<br>');
+              blocks.push(`<section class="markdown-alert markdown-alert-${kind.toLowerCase()}" style="box-sizing: border-box; color: #111; border: 2px solid ${c}; margin: 20px 0; padding: 0 16px 12px;"><p class="markdown-alert-title" style="box-sizing: border-box; overflow-wrap: break-word; color: #f8f7f3; text-transform: uppercase; align-items: center; gap: 6px; margin: 0 -16px 10px; padding: 6px 16px; font-size: 14px; font-weight: 700; display: flex; background-color: ${c};">${kind}</p><p style="${BM_P_STYLE} margin-bottom: 0;">${body}</p></section>`);
+            } else {
+              blocks.push(`<blockquote style="box-sizing: border-box; margin: 18px 0; padding: 12px 16px; border-left: 4px solid #111; background-color: #efede6; color: #111;">${quoteLines.map(l => renderInlineMarkdown(l, footnotes)).join('<br>')}</blockquote>`);
+            }
             continue;
           }
 
-          // 无序列表
+          // 无序列表（微信兼容缩进 section）
           if (/^\s*[-*+]\s+/.test(line)) {
             const items = [];
             while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-              items.push(lines[i].replace(/^\s*[-*+]\s+/, ''));
+              const indent = /^(\s*)/.exec(lines[i])[1].length >= 2;
+              const content = lines[i].replace(/^\s*[-*+]\s+/, '');
+              items.push(`<section style="${indent ? BM_LI_SUB_STYLE : BM_LI_STYLE}">${indent ? '\u00A0\u00A0• ' : '• '}${renderInlineMarkdown(content, footnotes)}</section>`);
               i++;
             }
-            blocks.push(`<ul style="margin:12px 0;padding-left:22px;">${items.map(it => `<li style="margin:6px 0;">${renderInlineMarkdown(it)}</li>`).join('')}</ul>`);
+            blocks.push(items.join(''));
             continue;
           }
 
           // 有序列表
           if (/^\s*\d+\.\s+/.test(line)) {
             const items = [];
+            let num = 1;
             while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-              items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
+              const content = lines[i].replace(/^\s*\d+\.\s+/, '');
+              items.push(`<section style="${BM_LI_STYLE}">${num++}. ${renderInlineMarkdown(content, footnotes)}</section>`);
               i++;
             }
-            blocks.push(`<ol style="margin:12px 0;padding-left:22px;">${items.map(it => `<li style="margin:6px 0;">${renderInlineMarkdown(it)}</li>`).join('')}</ol>`);
+            blocks.push(items.join(''));
             continue;
           }
 
-          // 独立图片行（带可选图注）
+          // 独立图片行（支持 Obsidian ![alt|宽x高](src) 与图注）
           const imgOnly = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/.exec(line.trim());
           if (imgOnly) {
-            const alt = imgOnly[1] || '';
+            const meta = parseObsidianImageMeta(imgOnly[1]);
             const src = imgOnly[2];
-            const caption = imgOnly[3] || '';
-            const figCaption = caption ? `<figcaption style="text-align:center;font-size:12px;color:#64748b;margin-top:6px;">${escapeHtml(caption)}</figcaption>` : '';
-            blocks.push(`<figure style="margin:16px 0;text-align:center;"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;height:auto;display:block;margin:0 auto;border-radius:6px;">${figCaption}</figure>`);
+            const caption = (imgOnly[3] || meta.alt || '').trim();
+            const wAttr = meta.width ? ` width="${meta.width}"` : '';
+            const hAttr = meta.height ? ` height="${meta.height}"` : '';
+            const figCaption = caption ? `<figcaption style="box-sizing: border-box; margin: 0; color: #4b4b4b; margin-top: 8px; font-size: 14px; line-height: 1.5; text-align: center;">${escapeHtml(caption)}</figcaption>` : '';
+            blocks.push(`<figure class="figure-image" style="box-sizing: border-box; margin: 20px 0;"><img src="${escapeHtml(src)}" alt="${escapeHtml(meta.alt)}"${wAttr}${hAttr} style="box-sizing: border-box; max-width: 100%; display: block; margin: 0 auto; height: auto;">${figCaption}</figure>`);
             i++;
             continue;
           }
@@ -1262,15 +1374,23 @@
           while (
             i < lines.length &&
             lines[i].trim() &&
-            !/^(#{1,6}\s+|```|>\s?|[-*+]\s+|\d+\.\s+|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(lines[i].trim())
+            !/^(#{1,6}\s+|```|>\s?|[-*+]\s+|\d+\.\s+|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(lines[i].trim()) &&
+            !(lines[i].includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
           ) {
             paraLines.push(lines[i].trim());
             i++;
           }
-          blocks.push(`<p style="margin:12px 0;line-height:1.75;color:#1b2420;">${renderInlineMarkdown(paraLines.join(' '))}</p>`);
+          blocks.push(`<p style="${BM_P_STYLE}">${renderInlineMarkdown(paraLines.join(' '), footnotes)}</p>`);
         }
 
-        return `<section style="font-size:15px;line-height:1.75;color:#1b2420;">${blocks.join('\n')}</section>`;
+        if (footnotes.length) {
+          const fnItems = footnotes.map((url, idx) =>
+            `<section style="${BM_LI_STYLE}">${idx + 1}. <span style="box-sizing: border-box; margin: 0; word-break: break-all;">${escapeHtml(url)}</span></section>`
+          ).join('');
+          blocks.push(`<section class="footnotes" data-footnotes style="box-sizing: border-box; margin: 0; color: #4b4b4b; border-top: 4px solid #111; margin-top: 36px; padding-top: 12px; font-size: 14px; line-height: 1.6;"><h4 style="box-sizing: border-box; overflow-wrap: break-word; break-after: avoid; font-family: inherit; font-weight: 700; line-height: 1.35; color: #111; margin: 0 0 8px; font-size: 14px;">参考链接</h4>${fnItems}</section>`);
+        }
+
+        return `<section id="bm-md" style="-webkit-font-smoothing: antialiased; text-autospace: normal; text-align: left; color: #111; overflow-wrap: break-word; background-color: #f8f7f3; padding: 28px 22px; font-family: -apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,Source Han Sans SC,Noto Sans CJK SC,sans-serif; font-size: 16px; line-height: 1.7;">${blocks.join('\n')}</section>`;
       }
 
       // ---------------------------------------------------------
@@ -2172,17 +2292,18 @@
         const sampleMd = [
           '# 为什么公众号配图需要先本地转存',
           '',
-          '很多同学用 **bm.md** 排版好文章后直接粘贴到公众号后台，偶尔会遇到外链图发布后裂图的问题。',
+          '把 AI 生成或本地编写的 Markdown 直接粘进来，即可==自动套用公众号排版样式==，并把本地配图转存好，不用再经第三方图床或外部排版器中转。',
           '',
           `![示例封面](${img1})`,
           '',
-          '> 只要图片在粘贴时以本地数据形式进入壹伴或公众号编辑器，微信就会自动把图片上传到自己的 `mmbiz.qpic.cn` 素材库。',
+          '> [!TIP]',
+          '> 只要图片在粘贴时以本地数据形式进入公众号编辑器，微信就会自动把图片上传到自己的 `mmbiz.qpic.cn` 素材库。',
           '',
           '## 推荐使用步骤',
           '',
-          '1. 在 bm.md 全选复制带样式的正文，粘进本工具第一步。',
+          '1. 在第一步粘贴 Markdown（或直接导入 `.md` 文件）。',
           '2. 若原文引用了本地相对路径图片，把配图文件夹拖进第二步补齐。',
-          '3. 点「复制富文本」粘进壹伴或公众号后台，保存草稿确认不裂图。',
+          '3. 点「复制富文本」粘进公众号后台，保存草稿确认不裂图。',
           '',
           `![示例流程图](${img2})`
         ].join('\n');
@@ -2199,7 +2320,7 @@
       // ---------------------------------------------------------
       function switchTab(mode) {
         state.inputMode = mode;
-        const map = { rich: 0, html: 1, md: 2 };
+        const map = { md: 0, rich: 1, html: 2 };
         els.tabs.forEach((tab, idx) => {
           tab.setAttribute('aria-selected', String(idx === map[mode]));
         });
@@ -2229,7 +2350,7 @@
       }
 
       els.tabs.forEach((tab, idx) => {
-        const modes = ['rich', 'html', 'md'];
+        const modes = ['md', 'rich', 'html'];
         tab.addEventListener('click', () => switchTab(modes[idx]));
       });
 
