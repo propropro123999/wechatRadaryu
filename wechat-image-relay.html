@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公众号图片本地转存工具</title>
+  <style>
+    :root {
+      --bg: #f5f6f3;
+      --surface: #ffffff;
+      --surface-muted: #f8faf8;
+      --border: #dfe5df;
+      --border-strong: #c4cfc5;
+      --text: #1b2420;
+      --text-muted: #55635c;
+      --accent: #165b4c;
+      --accent-hover: #104539;
+      --accent-soft: #e7f3ef;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --info: #1d4ed8;
+      --info-bg: #dbeafe;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(20, 40, 32, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    /* 启动自检提示：JS 正常运行会立刻隐藏；若 2.5 秒内未启动则自动显现 */
+    @keyframes startupReveal {
+      0%, 99% {
+        opacity: 0;
+        max-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        margin-bottom: 0;
+        border-width: 0;
+        overflow: hidden;
+      }
+      100% {
+        opacity: 1;
+        max-height: 260px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-width: 1px;
+        overflow: visible;
+      }
+    }
+
+    .startup-guard {
+      background: var(--warn-bg);
+      color: #78350f;
+      border: 1px solid #f59e0b;
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      animation: startupReveal 2.5s step-end forwards;
+    }
+
+    .startup-guard strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15px;
+    }
+
+    .noscript-banner {
+      background: var(--err-bg);
+      color: #7f1d1d;
+      border: 1px solid #ef4444;
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    /* 顶部栏 */
+    .top-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .header-title-group {
+      min-width: 0;
+      flex: 1 1 360px;
+    }
+
+    .header-title-group h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      line-height: 1.3;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .offline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .header-subtitle {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* 按钮系统 */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-muted);
+      border-color: #9eb0a1;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-soft {
+      background: var(--accent-soft);
+      border-color: #b7ddd2;
+      color: var(--accent);
+    }
+
+    .btn-soft:hover:not(:disabled) {
+      background: #d7ece5;
+      border-color: #96cbbd;
+    }
+
+    .btn-sm {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+
+    /* 步骤卡片 */
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+
+    .step-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .step-hint {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* 输入标签页 */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 4px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      flex: 1 1 160px;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--accent);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .input-panel[hidden] {
+      display: none;
+    }
+
+    .paste-box {
+      min-height: 170px;
+      max-height: 360px;
+      overflow-y: auto;
+      border: 2px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 16px;
+      background: var(--surface-muted);
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      word-break: break-word;
+    }
+
+    .paste-box:focus {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+
+    .paste-box:empty::before {
+      content: attr(data-placeholder);
+      color: #7c8b83;
+      pointer-events: none;
+      display: block;
+    }
+
+    .paste-box img {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .code-textarea {
+      width: 100%;
+      min-height: 180px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--surface-muted);
+      resize: vertical;
+    }
+
+    .code-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+
+    .panel-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .title-input {
+      flex: 1 1 240px;
+      min-width: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .title-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* 第二步：拖放与图片列表 */
+    .drop-zone {
+      border: 2px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 22px 16px;
+      text-align: center;
+      background: var(--surface-muted);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      margin-bottom: 14px;
+    }
+
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .drop-zone p {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .drop-zone .drop-sub {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .drop-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .window-drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(22, 91, 76, 0.14);
+      border: 4px dashed var(--accent);
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .window-drop-overlay.active {
+      display: flex;
+    }
+
+    .window-drop-box {
+      background: var(--surface);
+      color: var(--accent);
+      padding: 20px 30px;
+      border-radius: 14px;
+      font-size: 18px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    }
+
+    .image-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .summary-counts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .pill-ok { background: var(--ok-bg); color: var(--ok); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    .pill-err { background: var(--err-bg); color: var(--err); }
+    .pill-info { background: var(--info-bg); color: var(--info); }
+    .pill-neutral { background: #edf1ee; color: var(--text-muted); }
+
+    .image-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .image-empty {
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .image-item {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+
+    .image-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .image-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .image-meta {
+      min-width: 0;
+    }
+
+    .image-meta-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .image-filename {
+      font-weight: 600;
+      font-size: 14px;
+      word-break: break-all;
+    }
+
+    .image-src {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+    }
+
+    .image-guide {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .image-guide.is-warn { color: var(--warn); }
+    .image-guide.is-err { color: var(--err); }
+    .image-guide.is-ok { color: var(--ok); }
+
+    .image-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-end;
+    }
+
+    /* 第三步：导出与预览 */
+    .export-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .export-card-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: 4px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .export-card-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--surface-muted);
+    }
+
+    .export-card-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .export-card-btn.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .export-card-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .export-card-btn strong {
+      font-size: 15px;
+    }
+
+    .export-card-btn span {
+      font-size: 12px;
+      opacity: 0.85;
+      line-height: 1.4;
+    }
+
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .status-banner.show {
+      display: block;
+    }
+
+    .status-banner.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #86efac; }
+    .status-banner.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fcd34d; }
+    .status-banner.err { background: var(--err-bg); color: var(--err); border: 1px solid #fca5a5; }
+    .status-banner.info { background: var(--info-bg); color: var(--info); border: 1px solid #93c5fd; }
+
+    .preview-shell {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .preview-bar {
+      padding: 10px 14px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .preview-body {
+      padding: 20px;
+      max-width: 680px;
+      margin: 0 auto;
+      min-height: 140px;
+      word-break: break-word;
+    }
+
+    .preview-body img {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+
+    .preview-empty {
+      color: var(--text-muted);
+      text-align: center;
+      padding: 36px 12px;
+      font-size: 14px;
+    }
+
+    .missing-img-placeholder {
+      display: inline-block;
+      max-width: 100%;
+      padding: 10px 14px;
+      border: 1px dashed #d97706;
+      background: #fffbeb;
+      color: #92400e;
+      border-radius: 8px;
+      font-size: 13px;
+      margin: 6px 0;
+    }
+
+    /* 排查区 */
+    .troubleshoot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      box-shadow: var(--shadow);
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .troubleshoot-card h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      color: var(--text);
+    }
+
+    .troubleshoot-card ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    .troubleshoot-card li {
+      margin-bottom: 6px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    @media (max-width: 720px) {
+      .app-shell {
+        padding: 12px 10px 36px;
+      }
+
+      .top-header, .step-card, .troubleshoot-card {
+        padding: 16px 14px;
+      }
+
+      .image-item {
+        grid-template-columns: 56px minmax(0, 1fr);
+      }
+
+      .image-thumb {
+        width: 56px;
+        height: 56px;
+      }
+
+      .image-actions {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: flex-start;
+      }
+
+      .preview-body {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="window-drop-overlay" id="window-drop-overlay" aria-hidden="true">
+    <div class="window-drop-box">松手即可导入图片或配图文件夹</div>
+  </div>
+
+  <div class="app-shell">
+    <noscript>
+      <div class="noscript-banner">
+        <strong>当前环境未启用 JavaScript，无法运行本地转存功能。</strong>
+        请使用 Chrome 或 Safari 打开此 HTML 文件，不要在微信或网盘内置预览中打开。
+      </div>
+    </noscript>
+
+    <div class="startup-guard" id="startup-guard" role="alert">
+      <strong>页面脚本尚未启动（2.5 秒未响应）</strong>
+      如果你是双击打开本文件却卡住，请先手动打开 Chrome 或 Safari，再把本文件拖进浏览器窗口；不要在微信/网盘内置预览中打开。
+    </div>
+
+    <header class="top-header">
+      <div class="header-title-group">
+        <h1>
+          公众号图片本地转存工具
+          <span class="offline-pill">纯本地离线 · 不经图床</span>
+        </h1>
+        <p class="header-subtitle">把 bm.md 排版正文与本地配图在本地拼好，一键复制粘进壹伴 / 公众号后台触发自动上传；同时导出本地引用 MD 与存档 ZIP。</p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-soft" id="btn-load-sample">载入示例</button>
+        <button type="button" class="btn" id="btn-reset-all">清空重置</button>
+        <button type="button" class="btn" id="btn-download-tool">下载本工具</button>
+      </div>
+    </header>
+
+    <!-- 第一步：粘贴正文 -->
+    <section class="step-card" aria-labelledby="step1-title">
+      <div class="step-header">
+        <h2 class="step-title" id="step1-title">
+          <span class="step-badge">1</span>
+          粘贴正文
+        </h2>
+        <span class="step-hint">支持 bm.md 富文本直接粘贴、HTML 源码、Markdown 原文三种方式</span>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="正文输入方式">
+        <button type="button" class="tab-btn" role="tab" id="tab-rich" aria-selected="true" aria-controls="panel-rich">粘贴富文本（bm.md 推荐）</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-html" aria-selected="false" aria-controls="panel-html">粘贴 HTML 源码</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-md" aria-selected="false" aria-controls="panel-md">粘贴 / 导入 Markdown</button>
+      </div>
+
+      <div class="input-panel" id="panel-rich" role="tabpanel" aria-labelledby="tab-rich">
+        <div class="paste-box" id="rich-paste-box" contenteditable="true" data-placeholder="在 bm.md 排版好后全选复制，点击这里按 Ctrl+V / Cmd+V 粘贴（保留样式和图片）…"></div>
+        <div class="panel-toolbar">
+          <span class="step-hint">优先读取剪贴板中的 text/html，保留内联样式；无 HTML 时自动回退为纯文本。</span>
+          <button type="button" class="btn btn-sm" id="btn-reparse-rich">重新识别正文</button>
+        </div>
+      </div>
+
+      <div class="input-panel" id="panel-html" role="tabpanel" aria-labelledby="tab-html" hidden>
+        <textarea class="code-textarea" id="html-source-input" placeholder="把带 &lt;img src=&quot;...&quot;&gt; 的 HTML 源码粘贴到这里…"></textarea>
+        <div class="panel-toolbar">
+          <span class="step-hint">会保留正文的标签与内联 style，并扫描其中所有图片。</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-parse-html">解析 HTML</button>
+        </div>
+      </div>
+
+      <div class="input-panel" id="panel-md" role="tabpanel" aria-labelledby="tab-md" hidden>
+        <textarea class="code-textarea" id="md-source-input" placeholder="把 Markdown 原文粘贴到这里，例如包含 ![图注](配图/01.jpg) …"></textarea>
+        <div class="panel-toolbar">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <label class="btn btn-sm" for="md-file-input">导入 .md 文件</label>
+            <input type="file" id="md-file-input" accept=".md,.markdown,.txt" class="sr-only">
+            <span class="step-hint">支持标题、加粗、斜体、引用、列表、链接、分隔线与图片</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-parse-md">解析 Markdown</button>
+        </div>
+      </div>
+
+      <div class="meta-bar">
+        <label for="article-title-input">导出文件名 / 文章标题：</label>
+        <input type="text" class="title-input" id="article-title-input" placeholder="自动从正文提取，无标题时使用日期">
+      </div>
+    </section>
+
+    <!-- 第二步：补齐图片 -->
+    <section class="step-card" aria-labelledby="step2-title">
+      <div class="step-header">
+        <h2 class="step-title" id="step2-title">
+          <span class="step-badge">2</span>
+          补齐图片
+        </h2>
+        <span class="step-hint">保持原图字节，不压缩、不重编码</span>
+      </div>
+
+      <div class="drop-zone" id="image-drop-zone">
+        <p>把配图文件或整个「配图文件夹」拖到这里（或拖到页面任意位置）</p>
+        <p class="drop-sub">支持批量拖入文件夹并按文件名自动匹配相对路径；外链图被跨域或防盗链拦截时，也可直接拖入原图补齐。</p>
+        <div class="drop-actions">
+          <label class="btn btn-primary btn-sm" for="image-files-input">选择图片文件</label>
+          <input type="file" id="image-files-input" accept="image/*" multiple class="sr-only">
+          <label class="btn btn-sm" for="image-folder-input">选择配图文件夹</label>
+          <input type="file" id="image-folder-input" webkitdirectory multiple class="sr-only">
+        </div>
+      </div>
+
+      <div class="image-summary">
+        <div class="summary-counts" id="image-summary-counts">
+          <span class="pill pill-neutral">共 0 张图片</span>
+        </div>
+        <span id="local-pool-hint">本地图片池：0 个文件</span>
+      </div>
+
+      <div class="image-list" id="image-list">
+        <div class="image-empty">请先在第一步粘贴或载入文章，这里会自动列出需要转存的图片。</div>
+      </div>
+      <input type="file" id="single-replace-input" accept="image/*" class="sr-only">
+    </section>
+
+    <!-- 第三步：导出 -->
+    <section class="step-card" aria-labelledby="step3-title">
+      <div class="step-header">
+        <h2 class="step-title" id="step3-title">
+          <span class="step-badge">3</span>
+          导出与粘贴发布
+        </h2>
+        <span class="step-hint">先「复制富文本」粘进壹伴 / 公众号后台，保存草稿确认不裂图</span>
+      </div>
+
+      <div class="export-grid">
+        <button type="button" class="export-card-btn primary" id="btn-copy-rich" disabled>
+          <strong>复制富文本（主路径）</strong>
+          <span>把已内嵌本地图片的正文写入剪贴板，粘进壹伴 / 公众号触发自动上传素材库</span>
+        </button>
+        <button type="button" class="export-card-btn" id="btn-copy-by-one" disabled>
+          <strong>逐张复制图片（兜底）</strong>
+          <span>若整篇粘贴漏图，可在上方列表对单张图片点「复制这张图」逐张粘贴</span>
+        </button>
+        <button type="button" class="export-card-btn" id="btn-download-md" disabled>
+          <strong>下载新 MD</strong>
+          <span>图片路径统一改为 images/&lt;文件名&gt;，方便本地留档或二次编辑</span>
+        </button>
+        <button type="button" class="export-card-btn" id="btn-download-zip" disabled>
+          <strong>下载转存包 ZIP</strong>
+          <span>含新 MD + 图片内嵌 HTML + images/ 原图文件夹（UTF-8 中文名无乱码）</span>
+        </button>
+      </div>
+
+      <div class="status-banner" id="export-status" role="status" aria-live="polite"></div>
+
+      <div class="preview-shell">
+        <div class="preview-bar">
+          <strong>导出效果预览（预览限宽，原图字节不变）</strong>
+          <span id="preview-meta">尚未载入正文</span>
+        </div>
+        <div class="preview-body" id="preview-body">
+          <div class="preview-empty">完成第一步后，这里会实时显示带样式的正文与转存后的图片效果。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页底排查区 -->
+    <section class="troubleshoot-card" aria-labelledby="troubleshoot-title">
+      <h2 id="troubleshoot-title">双击没反应怎么办？</h2>
+      <ol>
+        <li>先手动打开 <strong>Chrome</strong> 或 <strong>Safari</strong>，再把这个 <code>.html</code> 文件直接拖进浏览器窗口。</li>
+        <li>Mac 用户也可在文件上<strong>右键 → 打开方式 → 选择 Safari</strong> 验证是否能正常打开。</li>
+        <li>若 Safari 能开而双击不行，在文件上按 <code>Cmd+I</code>（显示简介）→「打开方式」把默认程序改回 <strong>Google Chrome</strong>，并点击「全部更改」。</li>
+        <li>不要在微信聊天窗口或网盘内置预览里直接打开（内置预览不支持本地运行脚本）。</li>
+      </ol>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 立即关闭启动超时兜底提示
+      const startupGuard = document.getElementById('startup-guard');
+      if (startupGuard) {
+        startupGuard.hidden = true;
+        startupGuard.style.display = 'none';
+      }
+
+      // ---------------------------------------------------------
+      // 状态模型（仅驻留内存，不用 localStorage）
+      // ---------------------------------------------------------
+      const state = {
+        inputMode: 'rich', // 'rich' | 'html' | 'md'
+        rawMarkdown: '',
+        sourceWasMarkdown: false,
+        articleTitle: '',
+        bodyHtml: '', // 内部统一 HTML（img 带有 data-relay-id 标记）
+        images: [], // { id, originalSrc, alt, caption, sourceType, status, guide, filename, dataUrl, bytes, mime }
+        localFilePool: new Map(), // lowerBasename -> File[]
+        localFileCount: 0,
+        pendingReplaceId: null
+      };
+
+      // DOM 引用
+      const els = {
+        tabs: [
+          document.getElementById('tab-rich'),
+          document.getElementById('tab-html'),
+          document.getElementById('tab-md')
+        ],
+        panels: {
+          rich: document.getElementById('panel-rich'),
+          html: document.getElementById('panel-html'),
+          md: document.getElementById('panel-md')
+        },
+        richBox: document.getElementById('rich-paste-box'),
+        htmlInput: document.getElementById('html-source-input'),
+        mdInput: document.getElementById('md-source-input'),
+        mdFileInput: document.getElementById('md-file-input'),
+        titleInput: document.getElementById('article-title-input'),
+        dropZone: document.getElementById('image-drop-zone'),
+        windowOverlay: document.getElementById('window-drop-overlay'),
+        imageFilesInput: document.getElementById('image-files-input'),
+        imageFolderInput: document.getElementById('image-folder-input'),
+        singleReplaceInput: document.getElementById('single-replace-input'),
+        summaryCounts: document.getElementById('image-summary-counts'),
+        localPoolHint: document.getElementById('local-pool-hint'),
+        imageList: document.getElementById('image-list'),
+        previewBody: document.getElementById('preview-body'),
+        previewMeta: document.getElementById('preview-meta'),
+        exportStatus: document.getElementById('export-status'),
+        btnCopyRich: document.getElementById('btn-copy-rich'),
+        btnCopyByOne: document.getElementById('btn-copy-by-one'),
+        btnDownloadMd: document.getElementById('btn-download-md'),
+        btnDownloadZip: document.getElementById('btn-download-zip')
+      };
+
+      // ---------------------------------------------------------
+      // 工具函数
+      // ---------------------------------------------------------
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showStatus(msg, type = 'info') {
+        els.exportStatus.textContent = msg;
+        els.exportStatus.className = 'status-banner show ' + type;
+      }
+
+      function clearStatus() {
+        els.exportStatus.textContent = '';
+        els.exportStatus.className = 'status-banner';
+      }
+
+      function todayString() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function sanitizeFilename(name, fallback = 'image') {
+        const cleaned = String(name || '')
+          .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return cleaned || fallback;
+      }
+
+      function extFromMime(mime) {
+        const map = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/jpg': 'jpg',
+          'image/gif': 'gif',
+          'image/webp': 'webp',
+          'image/svg+xml': 'svg',
+          'image/bmp': 'bmp'
+        };
+        return map[(mime || '').toLowerCase()] || 'png';
+      }
+
+      function extractBasename(src) {
+        if (!src || src.startsWith('data:')) return '';
+        let pathPart = src;
+        if (/^https?:\/\//i.test(src) || /^file:\/\//i.test(src)) {
+          try {
+            pathPart = new URL(src).pathname;
+          } catch (_) {
+            pathPart = src.split(/[?#]/)[0];
+          }
+        } else {
+          pathPart = src.split(/[?#]/)[0];
+        }
+        const parts = pathPart.replace(/\\/g, '/').split('/').filter(Boolean);
+        const raw = parts[parts.length - 1] || '';
+        try {
+          return decodeURIComponent(raw);
+        } catch (_) {
+          return raw;
+        }
+      }
+
+      function allocateUniqueName(desiredName, usedSet) {
+        const clean = sanitizeFilename(desiredName, 'image.png');
+        const dot = clean.lastIndexOf('.');
+        const stem = dot > 0 ? clean.slice(0, dot) : clean;
+        const ext = dot > 0 ? clean.slice(dot) : '.png';
+        let candidate = stem + ext;
+        let idx = 2;
+        while (usedSet.has(candidate.toLowerCase())) {
+          candidate = `${stem}-${idx}${ext}`;
+          idx++;
+        }
+        usedSet.add(candidate.toLowerCase());
+        return candidate;
+      }
+
+      function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function dataUrlToBytesAndMime(dataUrl) {
+        const match = /^data:([^;,]+)?((?:;[^,]+)*),(.*)$/i.exec(dataUrl);
+        if (!match) throw new Error('无效的 data URL');
+        const mime = (match[1] || 'application/octet-stream').toLowerCase();
+        const isBase64 = /;base64/i.test(match[2] || '');
+        const payload = match[3] || '';
+        if (isBase64) {
+          const bin = atob(payload.replace(/\s+/g, ''));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return { bytes, mime };
+        }
+        const decoded = decodeURIComponent(payload);
+        return { bytes: new TextEncoder().encode(decoded), mime };
+      }
+
+      function bytesAndMimeToDataUrl(bytes, mime) {
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return `data:${mime || 'image/png'};base64,${btoa(bin)}`;
+      }
+
+      function sniffImageMime(bytes, fallbackMime = 'image/png') {
+        if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+        if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+        if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif';
+        if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+        return fallbackMime && fallbackMime.startsWith('image/') ? fallbackMime : 'image/png';
+      }
+
+      // ---------------------------------------------------------
+      // Markdown 解析与内联样式 HTML 渲染
+      // ---------------------------------------------------------
+      function renderInlineMarkdown(text) {
+        let out = '';
+        let rest = String(text || '');
+        const tokenRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*]+)\*|_([^_]+)_/;
+        while (rest.length) {
+          const m = tokenRe.exec(rest);
+          if (!m) {
+            out += escapeHtml(rest);
+            break;
+          }
+          if (m.index > 0) {
+            out += escapeHtml(rest.slice(0, m.index));
+          }
+          if (m[2] !== undefined) {
+            // 图片 ![alt](src "title")
+            const alt = escapeHtml(m[1] || '');
+            const src = escapeHtml(m[2]);
+            const title = m[3] ? ` title="${escapeHtml(m[3])}"` : '';
+            out += `<img src="${src}" alt="${alt}"${title} style="max-width:100%;height:auto;display:block;margin:14px auto;border-radius:6px;">`;
+          } else if (m[5] !== undefined) {
+            // 链接
+            const label = escapeHtml(m[4]);
+            const href = /^(https?:|mailto:|#)/i.test(m[5]) ? escapeHtml(m[5]) : '#';
+            out += `<a href="${href}" style="color:#165b4c;text-decoration:underline;">${label}</a>`;
+          } else if (m[7] !== undefined) {
+            out += `<code style="font-family:monospace;background:#f1f5f9;padding:2px 5px;border-radius:4px;font-size:0.9em;">${escapeHtml(m[7])}</code>`;
+          } else if (m[8] !== undefined || m[9] !== undefined) {
+            out += `<strong>${escapeHtml(m[8] ?? m[9])}</strong>`;
+          } else if (m[10] !== undefined) {
+            out += `<del>${escapeHtml(m[10])}</del>`;
+          } else if (m[11] !== undefined || m[12] !== undefined) {
+            out += `<em>${escapeHtml(m[11] ?? m[12])}</em>`;
+          }
+          rest = rest.slice(m.index + m[0].length);
+        }
+        return out;
+      }
+
+      function markdownToHtml(mdText) {
+        const lines = String(mdText || '').replace(/\r\n?/g, '\n').split('\n');
+        const blocks = [];
+        let i = 0;
+
+        while (i < lines.length) {
+          const line = lines[i];
+          if (!line.trim()) {
+            i++;
+            continue;
+          }
+
+          // 代码块
+          if (/^```/.test(line.trim())) {
+            const codeLines = [];
+            i++;
+            while (i < lines.length && !/^```/.test(lines[i].trim())) {
+              codeLines.push(lines[i]);
+              i++;
+            }
+            if (i < lines.length) i++;
+            blocks.push(`<pre style="background:#f6f8fa;padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.5;margin:14px 0;"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+            continue;
+          }
+
+          // 分隔线
+          if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+            blocks.push('<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">');
+            i++;
+            continue;
+          }
+
+          // 标题
+          const hMatch = /^(#{1,6})\s+(.*)$/.exec(line.trim());
+          if (hMatch) {
+            const level = hMatch[1].length;
+            const sizes = { 1: '22px', 2: '19px', 3: '17px', 4: '15px', 5: '14px', 6: '14px' };
+            blocks.push(`<h${level} style="font-size:${sizes[level]};font-weight:700;line-height:1.4;margin:22px 0 10px;color:#1b2420;">${renderInlineMarkdown(hMatch[2].trim())}</h${level}>`);
+            i++;
+            continue;
+          }
+
+          // 引用块
+          if (/^\s*>\s?/.test(line)) {
+            const quoteLines = [];
+            while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+              quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
+              i++;
+            }
+            blocks.push(`<blockquote style="margin:14px 0;padding:10px 14px;border-left:4px solid #165b4c;background:#f4f8f6;color:#334155;border-radius:0 6px 6px 0;">${quoteLines.map(l => renderInlineMarkdown(l)).join('<br>')}</blockquote>`);
+            continue;
+          }
+
+          // 无序列表
+          if (/^\s*[-*+]\s+/.test(line)) {
+            const items = [];
+            while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+              items.push(lines[i].replace(/^\s*[-*+]\s+/, ''));
+              i++;
+            }
+            blocks.push(`<ul style="margin:12px 0;padding-left:22px;">${items.map(it => `<li style="margin:6px 0;">${renderInlineMarkdown(it)}</li>`).join('')}</ul>`);
+            continue;
+          }
+
+          // 有序列表
+          if (/^\s*\d+\.\s+/.test(line)) {
+            const items = [];
+            while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+              items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
+              i++;
+            }
+            blocks.push(`<ol style="margin:12px 0;padding-left:22px;">${items.map(it => `<li style="margin:6px 0;">${renderInlineMarkdown(it)}</li>`).join('')}</ol>`);
+            continue;
+          }
+
+          // 独立图片行（带可选图注）
+          const imgOnly = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/.exec(line.trim());
+          if (imgOnly) {
+            const alt = imgOnly[1] || '';
+            const src = imgOnly[2];
+            const caption = imgOnly[3] || '';
+            const figCaption = caption ? `<figcaption style="text-align:center;font-size:12px;color:#64748b;margin-top:6px;">${escapeHtml(caption)}</figcaption>` : '';
+            blocks.push(`<figure style="margin:16px 0;text-align:center;"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;height:auto;display:block;margin:0 auto;border-radius:6px;">${figCaption}</figure>`);
+            i++;
+            continue;
+          }
+
+          // 普通段落
+          const paraLines = [];
+          while (
+            i < lines.length &&
+            lines[i].trim() &&
+            !/^(#{1,6}\s+|```|>\s?|[-*+]\s+|\d+\.\s+|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(lines[i].trim())
+          ) {
+            paraLines.push(lines[i].trim());
+            i++;
+          }
+          blocks.push(`<p style="margin:12px 0;line-height:1.75;color:#1b2420;">${renderInlineMarkdown(paraLines.join(' '))}</p>`);
+        }
+
+        return `<section style="font-size:15px;line-height:1.75;color:#1b2420;">${blocks.join('\n')}</section>`;
+      }
+
+      // ---------------------------------------------------------
+      // HTML 清洗与统一模型构建
+      // ---------------------------------------------------------
+      function sanitizeFragment(html) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        tpl.content.querySelectorAll('script, iframe, object, embed, link, meta, base, style, form, input, button, textarea, select').forEach(el => el.remove());
+        for (const el of tpl.content.querySelectorAll('*')) {
+          for (const attr of [...el.attributes]) {
+            const name = attr.name.toLowerCase();
+            if (name.startsWith('on') || ['srcdoc', 'formaction'].includes(name)) {
+              el.removeAttribute(attr.name);
+            }
+          }
+          if (el.tagName === 'IMG') {
+            el.removeAttribute('srcset');
+          }
+        }
+        return tpl.content;
+      }
+
+      function inferTitleFromRoot(root, fallbackText = '') {
+        const heading = root.querySelector('h1, h2, h3');
+        if (heading && heading.textContent.trim()) {
+          return heading.textContent.trim().slice(0, 80);
+        }
+        const firstP = root.querySelector('p');
+        if (firstP && firstP.textContent.trim()) {
+          return firstP.textContent.trim().slice(0, 48);
+        }
+        const line = String(fallbackText || '').split('\n').map(s => s.replace(/^#+\s*/, '').trim()).find(Boolean);
+        return line ? line.slice(0, 48) : '';
+      }
+
+      function resolveImageSourceType(src) {
+        if (/^data:/i.test(src)) return 'data';
+        if (/^https?:\/\//i.test(src)) return 'external';
+        return 'local';
+      }
+
+      async function ingestArticle({ html, rawMarkdown = '', isMarkdown = false }) {
+        clearStatus();
+        const fragment = sanitizeFragment(html);
+        const wrapper = document.createElement('div');
+        wrapper.appendChild(fragment);
+
+        const usedNames = new Set();
+        const imageEntries = [];
+        const imgNodes = [...wrapper.querySelectorAll('img')];
+
+        imgNodes.forEach((img, idx) => {
+          const originalSrc = (img.getAttribute('src') || img.getAttribute('data-src') || '').trim();
+          const alt = (img.getAttribute('alt') || '').trim();
+          const fig = img.closest('figure');
+          const caption = (fig?.querySelector('figcaption')?.textContent || img.getAttribute('title') || '').trim();
+          const id = 'img-' + (idx + 1);
+          img.setAttribute('data-relay-id', id);
+          if (originalSrc && !img.getAttribute('src')) {
+            img.setAttribute('src', originalSrc);
+          }
+
+          const sourceType = resolveImageSourceType(originalSrc);
+          let desiredName = extractBasename(originalSrc);
+          if (!desiredName) {
+            const baseAlt = sanitizeFilename(alt, `image-${String(idx + 1).padStart(2, '0')}`);
+            desiredName = baseAlt.includes('.') ? baseAlt : `${baseAlt}.png`;
+          }
+
+          const entry = {
+            id,
+            index: idx,
+            originalSrc,
+            alt,
+            caption,
+            sourceType,
+            status: 'pending', // 'resolved' | 'missing' | 'failed' | 'fetching'
+            guide: '',
+            filename: desiredName,
+            dataUrl: '',
+            bytes: null,
+            mime: ''
+          };
+
+          if (!originalSrc) {
+            entry.status = 'missing';
+            entry.guide = '图片缺少 src 地址，请拖入原图文件补齐。';
+            entry.filename = allocateUniqueName(desiredName, usedNames);
+          } else if (sourceType === 'data') {
+            try {
+              const { bytes, mime } = dataUrlToBytesAndMime(originalSrc);
+              const realMime = sniffImageMime(bytes, mime);
+              const ext = extFromMime(realMime);
+              const base = sanitizeFilename(alt, `image-${String(idx + 1).padStart(2, '0')}`).replace(/\.[^.]+$/, '');
+              entry.filename = allocateUniqueName(`${base}.${ext}`, usedNames);
+              entry.bytes = bytes;
+              entry.mime = realMime;
+              entry.dataUrl = originalSrc;
+              entry.status = 'resolved';
+              entry.guide = '已从内嵌 data URL 还原为原图文件。';
+            } catch (_) {
+              entry.status = 'failed';
+              entry.filename = allocateUniqueName(desiredName, usedNames);
+              entry.guide = '内嵌数据解码失败，请拖入原图文件替换。';
+            }
+          } else {
+            entry.filename = allocateUniqueName(desiredName, usedNames);
+            if (sourceType === 'local') {
+              entry.status = 'missing';
+              entry.guide = `缺原图：请把包含「${extractBasename(originalSrc) || entry.filename}」的配图文件夹或文件拖入上方区域。`;
+            } else {
+              entry.status = 'fetching';
+              entry.guide = '正在尝试本地抓取外链图片…';
+            }
+          }
+
+          imageEntries.push(entry);
+        });
+
+        state.bodyHtml = wrapper.innerHTML;
+        state.images = imageEntries;
+        state.rawMarkdown = rawMarkdown;
+        state.sourceWasMarkdown = isMarkdown;
+
+        const inferred = inferTitleFromRoot(wrapper, rawMarkdown);
+        state.articleTitle = inferred;
+        if (!els.titleInput.value.trim() || els.titleInput.dataset.autoFilled === '1') {
+          els.titleInput.value = inferred;
+          els.titleInput.dataset.autoFilled = '1';
+        }
+
+        // 先尝试匹配本地图片池，再并发抓取外链图片
+        await matchFromLocalPool();
+        await fetchExternalImages();
+        renderAll();
+      }
+
+      async function matchFromLocalPool() {
+        const usedNames = new Set(state.images.filter(img => img.status === 'resolved').map(img => img.filename.toLowerCase()));
+        for (const entry of state.images) {
+          if (entry.status === 'resolved') continue;
+          const targetBase = extractBasename(entry.originalSrc).toLowerCase();
+          const candidateFiles = targetBase ? state.localFilePool.get(targetBase) : null;
+          if (candidateFiles && candidateFiles.length) {
+            const file = candidateFiles[0];
+            await applyLocalFileToEntry(entry, file, usedNames);
+          }
+        }
+      }
+
+      async function applyLocalFileToEntry(entry, file, usedNamesOpt) {
+        const [dataUrl, buf] = await Promise.all([readFileAsDataUrl(file), file.arrayBuffer()]);
+        const bytes = new Uint8Array(buf);
+        const mime = sniffImageMime(bytes, file.type || 'image/png');
+        const usedNames = usedNamesOpt || new Set(
+          state.images.filter(item => item !== entry && item.status === 'resolved').map(item => item.filename.toLowerCase())
+        );
+        entry.filename = allocateUniqueName(file.name, usedNames);
+        entry.dataUrl = dataUrl;
+        entry.bytes = bytes;
+        entry.mime = mime;
+        entry.status = 'resolved';
+        entry.guide = `已匹配本地文件「${file.name}」，保留原图字节。`;
+      }
+
+      async function fetchExternalImages() {
+        const externals = state.images.filter(img => img.sourceType === 'external' && img.status === 'fetching');
+        await Promise.all(externals.map(async entry => {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            const res = await fetch(entry.originalSrc, { mode: 'cors', signal: controller.signal });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            const buf = await blob.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            if (!bytes.length) throw new Error('空响应');
+            const mime = sniffImageMime(bytes, blob.type);
+            if (!mime.startsWith('image/')) throw new Error('非图片内容');
+            const dataUrl = bytesAndMimeToDataUrl(bytes, mime);
+            entry.bytes = bytes;
+            entry.mime = mime;
+            entry.dataUrl = dataUrl;
+            if (!/\.[a-z0-9]{2,5}$/i.test(entry.filename)) {
+              const used = new Set(state.images.filter(i => i !== entry).map(i => i.filename.toLowerCase()));
+              entry.filename = allocateUniqueName(`${entry.filename}.${extFromMime(mime)}`, used);
+            }
+            entry.status = 'resolved';
+            entry.guide = '已抓取外链原图并转存为本地数据。';
+          } catch (_) {
+            entry.status = 'failed';
+            entry.guide = `外链被跨域（CORS）或防盗链拦截，无法直接下载。请保存原图「${entry.filename}」后拖入上方区域补图。`;
+          }
+        }));
+      }
+
+      // ---------------------------------------------------------
+      // 拖放与文件 / 文件夹递归索引
+      // ---------------------------------------------------------
+      const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+
+      function isImageFile(file) {
+        return (file.type && file.type.startsWith('image/')) || IMAGE_EXT_RE.test(file.name);
+      }
+
+      async function readAllDirectoryEntries(dirEntry) {
+        const reader = dirEntry.createReader();
+        const entries = [];
+        while (true) {
+          const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          if (!batch.length) break;
+          entries.push(...batch);
+        }
+        return entries;
+      }
+
+      async function collectFilesFromEntry(entry, out) {
+        if (!entry) return;
+        if (entry.isFile) {
+          const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+          if (isImageFile(file)) out.push(file);
+        } else if (entry.isDirectory) {
+          const children = await readAllDirectoryEntries(entry);
+          for (const child of children) {
+            await collectFilesFromEntry(child, out);
+          }
+        }
+      }
+
+      async function extractDroppedImageFiles(dataTransfer) {
+        const files = [];
+        const items = dataTransfer?.items ? [...dataTransfer.items] : [];
+        const entries = items
+          .map(item => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+          .filter(Boolean);
+
+        if (entries.length) {
+          for (const entry of entries) {
+            await collectFilesFromEntry(entry, files);
+          }
+          return files;
+        }
+
+        if (dataTransfer?.files) {
+          for (const f of dataTransfer.files) {
+            if (isImageFile(f)) files.push(f);
+          }
+        }
+        return files;
+      }
+
+      async function addFilesToPool(fileList) {
+        const valid = [...fileList].filter(isImageFile);
+        if (!valid.length) {
+          showStatus('未检测到支持的图片文件（PNG/JPG/GIF/WebP/BMP）。', 'warn');
+          return;
+        }
+        for (const file of valid) {
+          const key = file.name.toLowerCase();
+          const arr = state.localFilePool.get(key) || [];
+          arr.push(file);
+          state.localFilePool.set(key, arr);
+          state.localFileCount++;
+        }
+        await matchFromLocalPool();
+        renderAll();
+        showStatus(`已导入 ${valid.length} 个本地图片文件，自动匹配完成。`, 'ok');
+      }
+
+      // ---------------------------------------------------------
+      // 渲染：状态列表、预览区、导出按钮
+      // ---------------------------------------------------------
+      function buildExportHtmlDocument() {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = state.bodyHtml;
+        tpl.content.querySelectorAll('img[data-relay-id]').forEach(img => {
+          const id = img.getAttribute('data-relay-id');
+          const entry = state.images.find(item => item.id === id);
+          img.removeAttribute('data-relay-id');
+          if (entry && entry.status === 'resolved' && entry.dataUrl) {
+            img.setAttribute('src', entry.dataUrl);
+            img.style.maxWidth = '100%';
+            img.style.height = 'auto';
+          }
+        });
+        return tpl.innerHTML;
+      }
+
+      function renderPreview() {
+        if (!state.bodyHtml.trim()) {
+          els.previewBody.innerHTML = '<div class="preview-empty">完成第一步后，这里会实时显示带样式的正文与转存后的图片效果。</div>';
+          els.previewMeta.textContent = '尚未载入正文';
+          return;
+        }
+
+        const tpl = document.createElement('template');
+        tpl.innerHTML = state.bodyHtml;
+        tpl.content.querySelectorAll('img[data-relay-id]').forEach(img => {
+          const id = img.getAttribute('data-relay-id');
+          const entry = state.images.find(item => item.id === id);
+          img.removeAttribute('data-relay-id');
+          if (!entry) return;
+          if (entry.status === 'resolved' && entry.dataUrl) {
+            img.setAttribute('src', entry.dataUrl);
+            img.style.maxWidth = '100%';
+            img.style.height = 'auto';
+          } else {
+            const box = document.createElement('span');
+            box.className = 'missing-img-placeholder';
+            box.textContent = `[待补图：${entry.filename} — ${entry.status === 'failed' ? '外链抓取失败' : '缺本地原图'}]`;
+            img.replaceWith(box);
+          }
+        });
+
+        els.previewBody.innerHTML = '';
+        els.previewBody.appendChild(tpl.content);
+
+        const resolved = state.images.filter(i => i.status === 'resolved').length;
+        els.previewMeta.textContent = `图片已转存 ${resolved} / ${state.images.length}`;
+      }
+
+      function renderImageList() {
+        const total = state.images.length;
+        const resolved = state.images.filter(i => i.status === 'resolved').length;
+        const missing = state.images.filter(i => i.status === 'missing').length;
+        const failed = state.images.filter(i => i.status === 'failed').length;
+
+        els.summaryCounts.innerHTML =
+          `<span class="pill pill-neutral">共 ${total} 张</span>` +
+          `<span class="pill pill-ok">已转存 ${resolved}</span>` +
+          (missing ? `<span class="pill pill-warn">缺原图 ${missing}</span>` : '') +
+          (failed ? `<span class="pill pill-err">下载失败 ${failed}</span>` : '');
+        els.localPoolHint.textContent = `本地图片池：${state.localFileCount} 个文件`;
+
+        if (!total) {
+          if (state.localFileCount > 0) {
+            els.imageList.innerHTML = '';
+            for (const fileList of state.localFilePool.values()) {
+              for (const file of fileList) {
+                const item = document.createElement('div');
+                item.className = 'image-item';
+
+                const thumb = document.createElement('div');
+                thumb.className = 'image-thumb';
+                const img = document.createElement('img');
+                img.alt = file.name;
+                thumb.appendChild(img);
+                readFileAsDataUrl(file).then(url => { img.src = url; }).catch(() => {});
+
+                const meta = document.createElement('div');
+                meta.className = 'image-meta';
+                meta.innerHTML =
+                  `<div class="image-meta-top"><span class="image-filename">${escapeHtml(file.name)}</span><span class="pill pill-ok">已就绪</span></div>` +
+                  `<div class="image-guide is-ok">可直接点击右侧「复制这张图」，再粘贴到公众号编辑器。</div>`;
+
+                const actions = document.createElement('div');
+                actions.className = 'image-actions';
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'btn btn-soft btn-sm';
+                copyBtn.textContent = '复制这张图';
+                copyBtn.addEventListener('click', async () => {
+                  const [dataUrl, buf] = await Promise.all([readFileAsDataUrl(file), file.arrayBuffer()]);
+                  const bytes = new Uint8Array(buf);
+                  const mime = sniffImageMime(bytes, file.type || 'image/png');
+                  await copySingleImage({ filename: file.name, dataUrl, bytes, mime });
+                });
+                actions.appendChild(copyBtn);
+
+                item.append(thumb, meta, actions);
+                els.imageList.appendChild(item);
+              }
+            }
+            return;
+          }
+          els.imageList.innerHTML = '<div class="image-empty">请先在第一步粘贴或载入文章，也可直接把图片拖到这里后点击「复制这张图」。</div>';
+          return;
+        }
+
+        const sourceLabels = { data: '内嵌数据', local: '本地路径', external: '外链' };
+        const statusMeta = {
+          resolved: { text: '已转存', cls: 'pill-ok', guideCls: 'is-ok' },
+          missing: { text: '缺原图', cls: 'pill-warn', guideCls: 'is-warn' },
+          failed: { text: '下载失败', cls: 'pill-err', guideCls: 'is-err' },
+          fetching: { text: '抓取中', cls: 'pill-info', guideCls: '' }
+        };
+
+        els.imageList.innerHTML = '';
+        for (const entry of state.images) {
+          const item = document.createElement('div');
+          item.className = 'image-item';
+
+          const thumb = document.createElement('div');
+          thumb.className = 'image-thumb';
+          if (entry.status === 'resolved' && entry.dataUrl) {
+            const img = document.createElement('img');
+            img.src = entry.dataUrl;
+            img.alt = entry.alt || entry.filename;
+            thumb.appendChild(img);
+          } else {
+            thumb.textContent = entry.status === 'failed' ? '抓取失败' : '待补图';
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'image-meta';
+
+          const top = document.createElement('div');
+          top.className = 'image-meta-top';
+          const st = statusMeta[entry.status] || statusMeta.missing;
+          top.innerHTML =
+            `<span class="image-filename">${escapeHtml(entry.filename)}</span>` +
+            `<span class="pill pill-neutral">${sourceLabels[entry.sourceType] || '未知'}</span>` +
+            `<span class="pill ${st.cls}">${st.text}</span>`;
+
+          const srcLine = document.createElement('div');
+          srcLine.className = 'image-src';
+          srcLine.title = entry.originalSrc;
+          srcLine.textContent = entry.originalSrc ? `原引用：${entry.originalSrc}` : '原引用：（空）';
+
+          const guideLine = document.createElement('div');
+          guideLine.className = `image-guide ${st.guideCls}`;
+          guideLine.textContent = entry.guide;
+
+          meta.append(top, srcLine, guideLine);
+
+          const actions = document.createElement('div');
+          actions.className = 'image-actions';
+
+          if (entry.status === 'resolved') {
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn btn-soft btn-sm';
+            copyBtn.textContent = '复制这张图';
+            copyBtn.addEventListener('click', () => copySingleImage(entry));
+            actions.appendChild(copyBtn);
+          }
+
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = 'btn btn-sm';
+          pickBtn.textContent = entry.status === 'resolved' ? '替换图片' : '选择原图';
+          pickBtn.addEventListener('click', () => {
+            state.pendingReplaceId = entry.id;
+            els.singleReplaceInput.value = '';
+            els.singleReplaceInput.click();
+          });
+          actions.appendChild(pickBtn);
+
+          item.append(thumb, meta, actions);
+          els.imageList.appendChild(item);
+        }
+      }
+
+      function updateExportButtons() {
+        const hasContent = Boolean(state.bodyHtml.trim());
+        const hasResolvedImages = state.images.some(i => i.status === 'resolved');
+        els.btnCopyRich.disabled = !hasContent;
+        els.btnCopyByOne.disabled = !hasResolvedImages;
+        els.btnDownloadMd.disabled = !hasContent;
+        els.btnDownloadZip.disabled = !hasContent;
+      }
+
+      function renderAll() {
+        renderImageList();
+        renderPreview();
+        updateExportButtons();
+      }
+
+      // ---------------------------------------------------------
+      // 输出 1：复制富文本（主路径）
+      // ---------------------------------------------------------
+      async function copyRichText() {
+        if (!state.bodyHtml.trim()) return;
+        const html = buildExportHtmlDocument();
+        const plain = els.previewBody.innerText || '';
+
+        if (navigator.clipboard && typeof window.ClipboardItem === 'function') {
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/html': new Blob([html], { type: 'text/html' }),
+                'text/plain': new Blob([plain], { type: 'text/plain' })
+              })
+            ]);
+            showStatus('已复制带图富文本！请切到壹伴 / 公众号后台粘贴（Ctrl+V / Cmd+V），并保存草稿确认图片已自动上传且不裂图。', 'ok');
+            return;
+          } catch (_) {
+            // 回退到 execCommand
+          }
+        }
+
+        try {
+          const temp = document.createElement('div');
+          temp.style.cssText = 'position:fixed;left:-9999px;top:0;width:600px;background:#fff;color:#000;';
+          temp.innerHTML = html;
+          document.body.appendChild(temp);
+          const range = document.createRange();
+          range.selectNodeContents(temp);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          const ok = document.execCommand('copy');
+          sel.removeAllRanges();
+          temp.remove();
+          if (ok) {
+            showStatus('已通过兼容模式复制富文本！请粘进壹伴 / 公众号后台并保存草稿核对图片。', 'ok');
+          } else {
+            throw new Error('execCommand 返回 false');
+          }
+        } catch (err) {
+          showStatus('复制富文本失败（浏览器剪贴板权限受限）。请先手动在下方预览区全选复制，或使用上方「复制这张图」逐张粘贴。', 'err');
+        }
+      }
+
+      // ---------------------------------------------------------
+      // 输出 2：逐张复制图片（image/png）
+      // ---------------------------------------------------------
+      async function imageDataUrlToPngBlob(dataUrl) {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('图片解码失败'));
+          el.src = dataUrl;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return await new Promise((resolve, reject) => {
+          canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('PNG 转换失败'))), 'image/png');
+        });
+      }
+
+      async function copySingleImage(entry) {
+        if (!entry?.dataUrl) return;
+        if (!navigator.clipboard || typeof window.ClipboardItem !== 'function') {
+          showStatus('当前浏览器环境不支持写入图片到剪贴板（file:// 或权限受限），请使用「下载转存包 ZIP」后直接拖入编辑器。', 'err');
+          return;
+        }
+        try {
+          const pngBlob = entry.mime === 'image/png'
+            ? new Blob([entry.bytes], { type: 'image/png' })
+            : await imageDataUrlToPngBlob(entry.dataUrl);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+          showStatus(`已复制图片「${entry.filename}」，可直接粘进壹伴 / 公众号编辑器。`, 'ok');
+        } catch (err) {
+          showStatus(`复制图片「${entry.filename}」失败：${err.message || '剪贴板权限被拒绝'}`, 'err');
+        }
+      }
+
+      // ---------------------------------------------------------
+      // 输出 3：生成并下载新 Markdown
+      // ---------------------------------------------------------
+      function htmlToMarkdown(html) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+
+        function walk(node) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            return node.nodeValue.replace(/\s+/g, ' ');
+          }
+          if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+          const tag = node.tagName.toLowerCase();
+          if (tag === 'img') {
+            const id = node.getAttribute('data-relay-id');
+            const entry = state.images.find(i => i.id === id);
+            const src = entry ? `images/${entry.filename}` : (node.getAttribute('src') || '');
+            const alt = (node.getAttribute('alt') || '').replace(/[\[\]]/g, '');
+            return `![${alt}](${src})`;
+          }
+
+          const inner = [...node.childNodes].map(walk).join('');
+          switch (tag) {
+            case 'br': return '\n';
+            case 'hr': return '\n---\n\n';
+            case 'h1': return `\n# ${inner.trim()}\n\n`;
+            case 'h2': return `\n## ${inner.trim()}\n\n`;
+            case 'h3': return `\n### ${inner.trim()}\n\n`;
+            case 'h4': return `\n#### ${inner.trim()}\n\n`;
+            case 'h5': return `\n##### ${inner.trim()}\n\n`;
+            case 'h6': return `\n###### ${inner.trim()}\n\n`;
+            case 'strong':
+            case 'b': return inner.trim() ? `**${inner.trim()}**` : '';
+            case 'em':
+            case 'i': return inner.trim() ? `*${inner.trim()}*` : '';
+            case 'del':
+            case 's': return inner.trim() ? `~~${inner.trim()}~~` : '';
+            case 'code':
+              return node.closest('pre') ? inner : `\`${inner.trim()}\``;
+            case 'pre':
+              return `\n\`\`\`\n${node.textContent.trim()}\n\`\`\`\n\n`;
+            case 'a': {
+              const href = node.getAttribute('href') || '';
+              return href ? `[${inner.trim()}](${href})` : inner;
+            }
+            case 'blockquote': {
+              const lines = inner.trim().split('\n').map(l => `> ${l.trim()}`);
+              return `\n${lines.join('\n')}\n\n`;
+            }
+            case 'ul': {
+              const items = [...node.children].map(li => `- ${walk(li).trim()}`);
+              return `\n${items.join('\n')}\n\n`;
+            }
+            case 'ol': {
+              const items = [...node.children].map((li, idx) => `${idx + 1}. ${walk(li).trim()}`);
+              return `\n${items.join('\n')}\n\n`;
+            }
+            case 'li':
+              return inner.trim();
+            case 'figure': {
+              const img = node.querySelector('img');
+              const imgMd = img ? walk(img) : '';
+              return `\n${imgMd}\n\n`;
+            }
+            case 'figcaption':
+              return '';
+            case 'p':
+            case 'div':
+            case 'section':
+              return inner.trim() ? `\n${inner.trim()}\n\n` : '';
+            default:
+              return inner;
+          }
+        }
+
+        return walk(tpl.content).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+      }
+
+      function buildUpdatedMarkdown() {
+        if (state.sourceWasMarkdown && state.rawMarkdown.trim()) {
+          let idx = 0;
+          return state.rawMarkdown.replace(/!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g, (full, alt, _src, titlePart) => {
+            const entry = state.images[idx++];
+            const nextSrc = entry ? `images/${entry.filename}` : _src;
+            return `![${alt}](${nextSrc}${titlePart || ''})`;
+          });
+        }
+        return htmlToMarkdown(state.bodyHtml);
+      }
+
+      function exportBaseName() {
+        const custom = els.titleInput.value.trim();
+        return sanitizeFilename(custom || state.articleTitle, `公众号文章-${todayString()}`);
+      }
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      function downloadNewMarkdown() {
+        if (!state.bodyHtml.trim()) return;
+        const md = buildUpdatedMarkdown();
+        const filename = `${exportBaseName()}.md`;
+        triggerBlobDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), filename);
+        showStatus(`已下载新 Markdown：${filename}（图片引用已统一为 images/<文件名>）。`, 'ok');
+      }
+
+      // ---------------------------------------------------------
+      // 输出 4：手写纯 JS ZIP 生成器（Store 模式 + CRC32 + UTF-8 标志位 bit 11）
+      // ---------------------------------------------------------
+      const CRC32_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function dosDateTime(date = new Date()) {
+        const year = Math.max(1980, date.getFullYear());
+        const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+        const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+        return { dosDate, dosTime };
+      }
+
+      function createZipBlob(files) {
+        const encoder = new TextEncoder();
+        const { dosDate, dosTime } = dosDateTime();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const file of files) {
+          const nameBytes = encoder.encode(file.name);
+          const dataBytes = file.bytes instanceof Uint8Array ? file.bytes : encoder.encode(String(file.bytes));
+          const sum = crc32(dataBytes);
+          const flags = 0x0800; // bit 11: UTF-8 filename
+
+          // Local File Header (30 bytes + name)
+          const local = new ArrayBuffer(30 + nameBytes.length);
+          const lv = new DataView(local);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true); // version needed
+          lv.setUint16(6, flags, true);
+          lv.setUint16(8, 0, true); // store
+          lv.setUint16(10, dosTime, true);
+          lv.setUint16(12, dosDate, true);
+          lv.setUint32(14, sum, true);
+          lv.setUint32(18, dataBytes.length, true);
+          lv.setUint32(22, dataBytes.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          new Uint8Array(local, 30).set(nameBytes);
+
+          localParts.push(new Uint8Array(local), dataBytes);
+
+          // Central Directory Header (46 bytes + name)
+          const central = new ArrayBuffer(46 + nameBytes.length);
+          const cv = new DataView(central);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, flags, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, dosTime, true);
+          cv.setUint16(14, dosDate, true);
+          cv.setUint32(16, sum, true);
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          new Uint8Array(central, 46).set(nameBytes);
+
+          centralParts.push(new Uint8Array(central));
+          offset += 30 + nameBytes.length + dataBytes.length;
+        }
+
+        const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new ArrayBuffer(22);
+        const ev = new DataView(eocd);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+      }
+
+      function downloadZipArchive() {
+        if (!state.bodyHtml.trim()) return;
+        const base = exportBaseName();
+        const mdContent = buildUpdatedMarkdown();
+        const embeddedHtml = `<!DOCTYPE html>\n<html lang="zh-CN">\n<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(base)}</title></head>\n<body style="max-width:680px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">\n${buildExportHtmlDocument()}\n</body>\n</html>\n`;
+
+        const zipEntries = [
+          { name: `${base}.md`, bytes: mdContent },
+          { name: `${base}.html`, bytes: embeddedHtml }
+        ];
+        for (const entry of state.images) {
+          if (entry.status === 'resolved' && entry.bytes) {
+            zipEntries.push({ name: `images/${entry.filename}`, bytes: entry.bytes });
+          }
+        }
+
+        const zipBlob = createZipBlob(zipEntries);
+        triggerBlobDownload(zipBlob, `${base}-转存包.zip`);
+        const imgCount = zipEntries.length - 2;
+        showStatus(`已下载转存包：${base}-转存包.zip（含新 MD、内嵌图 HTML 及 ${imgCount} 张原图）。`, 'ok');
+      }
+
+      // ---------------------------------------------------------
+      // 「下载本工具」自保存（剥除外部注入与运行时状态）
+      // ---------------------------------------------------------
+      function downloadSelfTool() {
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('script[src], link, iframe').forEach(el => el.remove());
+
+        const guard = clone.querySelector('#startup-guard');
+        if (guard) {
+          guard.removeAttribute('hidden');
+          guard.style.display = '';
+        }
+
+        const rich = clone.querySelector('#rich-paste-box');
+        if (rich) rich.innerHTML = '';
+
+        const htmlArea = clone.querySelector('#html-source-input');
+        if (htmlArea) {
+          htmlArea.value = '';
+          htmlArea.textContent = '';
+        }
+
+        const mdArea = clone.querySelector('#md-source-input');
+        if (mdArea) {
+          mdArea.value = '';
+          mdArea.textContent = '';
+        }
+
+        const titleInput = clone.querySelector('#article-title-input');
+        if (titleInput) {
+          titleInput.value = '';
+          titleInput.removeAttribute('value');
+          titleInput.removeAttribute('data-auto-filled');
+        }
+
+        const summary = clone.querySelector('#image-summary-counts');
+        if (summary) summary.innerHTML = '<span class="pill pill-neutral">共 0 张图片</span>';
+
+        const poolHint = clone.querySelector('#local-pool-hint');
+        if (poolHint) poolHint.textContent = '本地图片池：0 个文件';
+
+        const imgList = clone.querySelector('#image-list');
+        if (imgList) imgList.innerHTML = '<div class="image-empty">请先在第一步粘贴或载入文章，这里会自动列出需要转存的图片。</div>';
+
+        const previewMeta = clone.querySelector('#preview-meta');
+        if (previewMeta) previewMeta.textContent = '尚未载入正文';
+
+        const previewBody = clone.querySelector('#preview-body');
+        if (previewBody) previewBody.innerHTML = '<div class="preview-empty">完成第一步后，这里会实时显示带样式的正文与转存后的图片效果。</div>';
+
+        const status = clone.querySelector('#export-status');
+        if (status) {
+          status.textContent = '';
+          status.className = 'status-banner';
+        }
+
+        ['#btn-copy-rich', '#btn-copy-by-one', '#btn-download-md', '#btn-download-zip'].forEach(sel => {
+          const b = clone.querySelector(sel);
+          if (b) b.setAttribute('disabled', '');
+        });
+
+        const overlay = clone.querySelector('#window-drop-overlay');
+        if (overlay) overlay.className = 'window-drop-overlay';
+
+        const serialized = '<!DOCTYPE html>\n' + clone.outerHTML;
+        triggerBlobDownload(new Blob([serialized], { type: 'text/html;charset=utf-8' }), '公众号图片本地转存工具.html');
+        showStatus('已保存离线单文件副本「公众号图片本地转存工具.html」，断网双击即可使用。', 'ok');
+      }
+
+      // ---------------------------------------------------------
+      // 示例生成器（本地 Canvas 生成 2 张 PNG，零外部请求）
+      // ---------------------------------------------------------
+      async function makeSamplePng(label, bgTop, bgBottom, accent) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 720;
+        canvas.height = 400;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 720, 400);
+        grad.addColorStop(0, bgTop);
+        grad.addColorStop(1, bgBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 720, 400);
+
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(580, 120, 70, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.fillText(label, 48, 190);
+        ctx.font = '20px sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillText('本地生成示例配图 · 保持原图字节不压缩', 48, 240);
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        return bytesAndMimeToDataUrl(bytes, 'image/png');
+      }
+
+      async function loadSample() {
+        const [img1, img2] = await Promise.all([
+          makeSamplePng('示例配图 01：封面图', '#165b4c', '#2b8a74', 'rgba(255,255,255,0.18)'),
+          makeSamplePng('示例配图 02：流程示意图', '#1e3a5f', '#2e6196', 'rgba(255,255,255,0.18)')
+        ]);
+        const sampleMd = [
+          '# 为什么公众号配图需要先本地转存',
+          '',
+          '很多同学用 **bm.md** 排版好文章后直接粘贴到公众号后台，偶尔会遇到外链图发布后裂图的问题。',
+          '',
+          `![示例封面](${img1})`,
+          '',
+          '> 只要图片在粘贴时以本地数据形式进入壹伴或公众号编辑器，微信就会自动把图片上传到自己的 `mmbiz.qpic.cn` 素材库。',
+          '',
+          '## 推荐使用步骤',
+          '',
+          '1. 在 bm.md 全选复制带样式的正文，粘进本工具第一步。',
+          '2. 若原文引用了本地相对路径图片，把配图文件夹拖进第二步补齐。',
+          '3. 点「复制富文本」粘进壹伴或公众号后台，保存草稿确认不裂图。',
+          '',
+          `![示例流程图](${img2})`
+        ].join('\n');
+
+        switchTab('md');
+        els.mdInput.value = sampleMd;
+        els.titleInput.dataset.autoFilled = '1';
+        await ingestArticle({ html: markdownToHtml(sampleMd), rawMarkdown: sampleMd, isMarkdown: true });
+        showStatus('已载入示例文章与 2 张本地示例图，可直接体验「复制富文本」「下载新 MD」「下载转存包 ZIP」。', 'ok');
+      }
+
+      // ---------------------------------------------------------
+      // 重置与事件绑定
+      // ---------------------------------------------------------
+      function switchTab(mode) {
+        state.inputMode = mode;
+        const map = { rich: 0, html: 1, md: 2 };
+        els.tabs.forEach((tab, idx) => {
+          tab.setAttribute('aria-selected', String(idx === map[mode]));
+        });
+        Object.entries(els.panels).forEach(([k, panel]) => {
+          panel.hidden = k !== mode;
+        });
+      }
+
+      function resetAll() {
+        state.rawMarkdown = '';
+        state.sourceWasMarkdown = false;
+        state.articleTitle = '';
+        state.bodyHtml = '';
+        state.images = [];
+        state.localFilePool.clear();
+        state.localFileCount = 0;
+        els.richBox.innerHTML = '';
+        els.htmlInput.value = '';
+        els.mdInput.value = '';
+        els.titleInput.value = '';
+        delete els.titleInput.dataset.autoFilled;
+        els.imageFilesInput.value = '';
+        els.imageFolderInput.value = '';
+        els.mdFileInput.value = '';
+        clearStatus();
+        renderAll();
+      }
+
+      els.tabs.forEach((tab, idx) => {
+        const modes = ['rich', 'html', 'md'];
+        tab.addEventListener('click', () => switchTab(modes[idx]));
+      });
+
+      // 粘贴富文本（主路径）
+      els.richBox.addEventListener('paste', async event => {
+        const cd = event.clipboardData;
+        if (!cd) return;
+        const html = cd.getData('text/html');
+        const plain = cd.getData('text/plain');
+
+        if (html) {
+          event.preventDefault();
+          els.richBox.innerHTML = '';
+          els.richBox.appendChild(sanitizeFragment(html));
+          await ingestArticle({ html: els.richBox.innerHTML, isMarkdown: false });
+          return;
+        }
+
+        if (plain) {
+          event.preventDefault();
+          const looksLikeMd = /(^#{1,6}\s|!\[[^\]]*\]\([^)]+\))/m.test(plain);
+          const converted = looksLikeMd
+            ? markdownToHtml(plain)
+            : `<section>${plain.split(/\n{2,}/).map(p => `<p style="margin:12px 0;line-height:1.75;">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')}</section>`;
+          els.richBox.innerHTML = converted;
+          await ingestArticle({ html: converted, rawMarkdown: looksLikeMd ? plain : '', isMarkdown: looksLikeMd });
+        }
+      });
+
+      document.getElementById('btn-reparse-rich').addEventListener('click', () => {
+        ingestArticle({ html: els.richBox.innerHTML, isMarkdown: false });
+      });
+
+      document.getElementById('btn-parse-html').addEventListener('click', () => {
+        const val = els.htmlInput.value.trim();
+        if (!val) {
+          showStatus('请先粘贴 HTML 源码。', 'warn');
+          return;
+        }
+        ingestArticle({ html: val, isMarkdown: false });
+      });
+
+      document.getElementById('btn-parse-md').addEventListener('click', () => {
+        const val = els.mdInput.value.trim();
+        if (!val) {
+          showStatus('请先粘贴或导入 Markdown 原文。', 'warn');
+          return;
+        }
+        ingestArticle({ html: markdownToHtml(val), rawMarkdown: val, isMarkdown: true });
+      });
+
+      els.mdFileInput.addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        els.mdInput.value = text;
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        if (!els.titleInput.value.trim()) {
+          els.titleInput.value = baseName;
+          els.titleInput.dataset.autoFilled = '1';
+        }
+        await ingestArticle({ html: markdownToHtml(text), rawMarkdown: text, isMarkdown: true });
+      });
+
+      els.titleInput.addEventListener('input', () => {
+        delete els.titleInput.dataset.autoFilled;
+        state.articleTitle = els.titleInput.value.trim();
+      });
+
+      // 本地文件/文件夹选择
+      els.imageFilesInput.addEventListener('change', e => {
+        if (e.target.files?.length) addFilesToPool(e.target.files);
+      });
+      els.imageFolderInput.addEventListener('change', e => {
+        if (e.target.files?.length) addFilesToPool(e.target.files);
+      });
+
+      els.singleReplaceInput.addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        const targetId = state.pendingReplaceId;
+        state.pendingReplaceId = null;
+        if (!file || !targetId) return;
+        const entry = state.images.find(i => i.id === targetId);
+        if (!entry) return;
+        await applyLocalFileToEntry(entry, file);
+        renderAll();
+        showStatus(`已将「${file.name}」填入该图片位置。`, 'ok');
+      });
+
+      // 拖放区与整窗拖放
+      let dragDepth = 0;
+      window.addEventListener('dragenter', e => {
+        if (!e.dataTransfer?.types || ![...e.dataTransfer.types].includes('Files')) return;
+        dragDepth++;
+        els.windowOverlay.classList.add('active');
+        els.dropZone.classList.add('drag-over');
+      });
+      window.addEventListener('dragover', e => {
+        if (e.dataTransfer?.types && [...e.dataTransfer.types].includes('Files')) {
+          e.preventDefault();
+        }
+      });
+      window.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          els.windowOverlay.classList.remove('active');
+          els.dropZone.classList.remove('drag-over');
+        }
+      });
+      window.addEventListener('drop', async e => {
+        if (!e.dataTransfer?.types || ![...e.dataTransfer.types].includes('Files')) return;
+        e.preventDefault();
+        dragDepth = 0;
+        els.windowOverlay.classList.remove('active');
+        els.dropZone.classList.remove('drag-over');
+        const files = await extractDroppedImageFiles(e.dataTransfer);
+        await addFilesToPool(files);
+      });
+
+      // 顶部与导出按钮
+      document.getElementById('btn-load-sample').addEventListener('click', loadSample);
+      document.getElementById('btn-reset-all').addEventListener('click', resetAll);
+      document.getElementById('btn-download-tool').addEventListener('click', downloadSelfTool);
+      els.btnCopyRich.addEventListener('click', copyRichText);
+      els.btnCopyByOne.addEventListener('click', () => {
+        els.imageList.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showStatus('请在第二步的图片列表中点击任意一张图右侧的「复制这张图」按钮逐张粘贴。', 'info');
+      });
+      els.btnDownloadMd.addEventListener('click', downloadNewMarkdown);
+      els.btnDownloadZip.addEventListener('click', downloadZipArchive);
+
+      // 暴露调试与自动化测试接口（仅限本地只读检查/自动化）
+      window.__WeChatImageRelay = { state, markdownToHtml, createZipBlob, buildUpdatedMarkdown, ingestArticle };
+    })();
+  </script>
+</body>
+</html>

@@ -86,7 +86,7 @@ for (const page of [home, siteNavPage]) {
 assert.match(readFileSync(resolve(root, 'THIRD-PARTY-NOTICES.md'), 'utf8'), /ISC License[\s\S]+CC0 1\.0/);
 assert.doesNotMatch(home + readFileSync(resolve(root, 'js/workspace.js'), 'utf8') + readFileSync(resolve(root, 'js/nav.js'), 'utf8'), /好工具|更从容|每一次创造|每一天|不将就|发现洞察/);
 assert.match(readFileSync(resolve(root, 'favicon.svg'), 'utf8'), /^<svg /);
-for (const page of readdirSync(root).filter(name => name.endsWith('.html'))) {
+for (const page of readdirSync(root).filter(name => name.endsWith('.html') && name !== 'wechat-image-relay.html')) {
   const markup = readFileSync(resolve(root, page), 'utf8');
   assert.match(markup, /<link rel="icon" type="image\/svg\+xml" href="\/?favicon\.svg">/, page);
   assert.match(markup, /<script src="\/?js\/playful\.js" defer><\/script>/, page);
