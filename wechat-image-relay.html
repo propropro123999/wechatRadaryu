@@ -902,11 +902,11 @@
         <textarea class="code-textarea" id="md-source-input" placeholder="把 AI 生成或本地编写的 Markdown 粘贴到这里，例如包含 ![图注](配图/01.jpg) …"></textarea>
         <div class="panel-toolbar">
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <label class="btn btn-sm" for="md-file-input">导入 .md 文件</label>
-            <input type="file" id="md-file-input" accept=".md,.markdown,.txt" class="sr-only">
+            <label class="btn btn-sm" for="md-file-input">导入 .md / .zip 文件</label>
+            <input type="file" id="md-file-input" accept=".md,.markdown,.txt,.zip" class="sr-only">
             <label class="btn btn-soft btn-sm" for="md-folder-input">导入文章文件夹（.md + 配图）</label>
             <input type="file" id="md-folder-input" webkitdirectory multiple class="sr-only">
-            <span class="step-hint">自动生成暖纸黑框排版样式；选中整个文章文件夹可一次性匹配全部本地配图</span>
+            <span class="step-hint">支持直接拖入 Muse 导出的 .zip 压缩包或文件夹，自动解压并匹配全部配图</span>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="btn-parse-md">生成排版并扫描图片</button>
         </div>
@@ -1755,13 +1755,91 @@
         return files;
       }
 
+      async function unpackZipFile(zipFile) {
+        const buf = await zipFile.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const view = new DataView(buf);
+        // 寻找 End of Central Directory (0x06054b50)
+        let eocdOffset = -1;
+        const minOffset = Math.max(0, bytes.length - 65557);
+        for (let pos = bytes.length - 22; pos >= minOffset; pos--) {
+          if (view.getUint32(pos, true) === 0x06054b50) {
+            eocdOffset = pos;
+            break;
+          }
+        }
+        if (eocdOffset === -1) throw new Error('无效的 ZIP 压缩包');
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const cdOffset = view.getUint32(eocdOffset + 16, true);
+        const utf8Decoder = new TextDecoder('utf-8');
+        const extracted = [];
+        let ptr = cdOffset;
+
+        for (let idx = 0; idx < totalEntries && ptr + 46 <= bytes.length; idx++) {
+          if (view.getUint32(ptr, true) !== 0x02014b50) break;
+          const method = view.getUint16(ptr + 10, true);
+          const compSize = view.getUint32(ptr + 20, true);
+          const nameLen = view.getUint16(ptr + 28, true);
+          const extraLen = view.getUint16(ptr + 30, true);
+          const commentLen = view.getUint16(ptr + 32, true);
+          const localOffset = view.getUint32(ptr + 42, true);
+          const rawName = bytes.subarray(ptr + 46, ptr + 46 + nameLen);
+          const fullName = utf8Decoder.decode(rawName);
+          ptr += 46 + nameLen + extraLen + commentLen;
+
+          if (fullName.endsWith('/') || fullName.startsWith('__MACOSX/')) continue;
+          if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+          const lNameLen = view.getUint16(localOffset + 26, true);
+          const lExtraLen = view.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+          const compSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+          let fileBytes;
+          if (method === 0) {
+            fileBytes = compSlice;
+          } else if (method === 8 && typeof DecompressionStream === 'function') {
+            const decompressed = await new Response(
+              new Blob([compSlice]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+            ).arrayBuffer();
+            fileBytes = new Uint8Array(decompressed);
+          } else {
+            continue;
+          }
+
+          const baseName = fullName.split('/').pop() || fullName;
+          const lower = baseName.toLowerCase();
+          const mime = lower.endsWith('.png') ? 'image/png'
+            : (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) ? 'image/jpeg'
+            : lower.endsWith('.webp') ? 'image/webp'
+            : lower.endsWith('.gif') ? 'image/gif'
+            : /\.(md|markdown)$/i.test(lower) ? 'text/markdown'
+            : '';
+          extracted.push(new File([fileBytes], baseName, { type: mime }));
+        }
+        return extracted;
+      }
+
       async function addFilesToPool(fileList, { allowMdAutoLoad = false } = {}) {
-        const allFiles = [...fileList];
-        const validImages = allFiles.filter(isImageFile);
-        const mdFile = allFiles.find(f => /\.(md|markdown)$/i.test(f.name));
+        const rawFiles = [...fileList];
+        const expanded = [];
+        for (const f of rawFiles) {
+          if (/\.zip$/i.test(f.name)) {
+            try {
+              const items = await unpackZipFile(f);
+              expanded.push(...items);
+            } catch (err) {
+              showStatus(`解压「${f.name}」失败：${err.message || '格式不支持'}`, 'err');
+            }
+          } else {
+            expanded.push(f);
+          }
+        }
+
+        const validImages = expanded.filter(isImageFile);
+        const mdFile = expanded.find(f => /\.(md|markdown)$/i.test(f.name));
 
         if (!validImages.length && !(allowMdAutoLoad && mdFile)) {
-          showStatus('未检测到支持的图片文件（PNG/JPG/GIF/WebP/BMP）。', 'warn');
+          showStatus('未检测到支持的图片或 Markdown 文件（PNG/JPG/GIF/WebP/MD/ZIP）。', 'warn');
           return;
         }
         for (const file of validImages) {
@@ -1782,7 +1860,7 @@
             els.titleInput.dataset.autoFilled = '1';
           }
           await ingestArticle({ html: markdownToHtml(text), rawMarkdown: text, isMarkdown: true });
-          showStatus(`已从文件夹载入「${mdFile.name}」并导入 ${validImages.length} 张配图。`, 'ok');
+          showStatus(`已导入「${mdFile.name}」并匹配 ${validImages.length} 张配图。`, 'ok');
           return;
         }
 
@@ -2578,6 +2656,10 @@
       els.mdFileInput.addEventListener('change', async e => {
         const file = e.target.files?.[0];
         if (!file) return;
+        if (/\.zip$/i.test(file.name)) {
+          await addFilesToPool([file], { allowMdAutoLoad: true });
+          return;
+        }
         const text = await file.text();
         els.mdInput.value = text;
         const baseName = file.name.replace(/\.[^.]+$/, '');
